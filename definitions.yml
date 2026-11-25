@@ -152,6 +152,11 @@ specialty_min_distance_km: 60
 # colour of the specialty crop in the panels (all other land in grey)
 specialty_colour: "#E4572E"
 
+# site profiles of the crops: number of randomly sampled arable 10 m pixels
+# (arable crop in at least one year) and the seed of the random sample
+site_sample_n: 1000000
+site_sample_seed: 2026
+
 # font of all plots, downloaded from Google Fonts if not installed:
 # - Noto Sans: BGR corporate design
 # - Calibri: UBA corporate design (official substitute of its house font Meta

@@ -4,7 +4,7 @@
 # context of the steps ---------------------------------------------------------
 
 # The steps share the settings, the DLR legend and the state borders as
-# global objects (definitions, years, legend, crop_values, states,
+# global objects (definitions, years, legend, crop_values, arable_values, states,
 # borders_states, borders_country, plot_font), as the helpers below use them.
 # They come from targets: each step calls use_context() with them first, and
 # as its target lists them as arguments, a change of definitions.yml, the
@@ -20,6 +20,11 @@ use_context <- function(definitions, legend_file = NULL, states = NULL) {
     assign(
       "crop_values",
       legend |> filter(!value %in% non_crop_values) |> pull(value),
+      envir = global
+    )
+    assign(
+      "arable_values",
+      legend |> filter(!value %in% c(non_crop_values, permanent_crop_values)) |> pull(value),
       envir = global
     )
   }
@@ -42,6 +47,8 @@ pick_settings <- function(definitions, names) definitions[names]
 
 # no data, permanent grassland, fruit trees/woody vegetation, other use
 non_crop_values <- c(0L, 83L, 100L, 111L)
+# crops that are permanent crops, not arable crops: vineyard, hops
+permanent_crop_values <- c(90L, 110L)
 
 caption <- str_c(
   "Data: DLR CropTypes V02 (Asam et al. 2022; Gessner et al. 2025), ",

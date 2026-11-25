@@ -34,6 +34,10 @@ when the record was written.
 
 - [15. Specialty crop regions found with a location quotient](0015-specialty-crop-regions.md)
 
+## Site profiles of the crops
+
+- [17. Site profiles from a random sample of arable pixels](0017-site-profiles-from-sampled-pixels.md)
+
 ## Workflow
 
 - [16. A targets pipeline instead of numbered scripts](0016-targets-pipeline.md)

@@ -122,6 +122,15 @@ list(
     format = "file"
   ),
 
+  # site profiles of the crops (R/site_sample.R) --------------------------------
+  tar_target(settings_site_sample, pick_settings(definitions, c("years", "crs_reference", "site_sample_n", "site_sample_seed"))),
+  tar_target(
+    site_sample,
+    sample_site_pixels(croptypes, settings_site_sample, legend_file),
+    format = "file"
+  ),
+  tar_target(site_sample_check, check_site_sample(site_sample, pixel_counts, definitions, legend_file)),
+
   # Thuenen crop type map --------------------------------------------------------
   tar_target(thuenen_legend_file, definitions$thuenen_legend, format = "file"),
 
