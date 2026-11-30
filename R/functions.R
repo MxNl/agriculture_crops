@@ -186,6 +186,7 @@ path_pixel_counts <- \(year) str_glue("results/croptypes_dlr_{year}_pixel_counts
 write_pixel_counts <- function(croptypes_file, year, legend_file) {
   croptypes <- rast(croptypes_file)
   path_counts <- path_pixel_counts(year)
+  dir.create("results", showWarnings = FALSE)
 
   freq(croptypes) |>
     as_tibble() |>

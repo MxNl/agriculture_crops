@@ -9,6 +9,10 @@
 #   targets::tar_visnetwork()                    # dependency graph
 #   targets::tar_read(field_summary)             # a result, e.g. farmland per state
 #
+# With workers > 1 in definitions.yml, independent steps run in parallel
+# (package crew); each worker needs memory for its step, so reduce workers
+# if memory runs out.
+#
 # Steps:
 # - DLR CropTypes maps per year (download, reprojection, pixel counts), the
 #   500 m change statistics (about an hour) and their plots
@@ -34,9 +38,21 @@ packages <- c(
 for (package in packages) {
   suppressPackageStartupMessages(library(package, character.only = TRUE))
 }
-# large files (maps, downloads) are only hashed again when their time stamp
-# changes (needs targets >= 1.8.0)
-tar_option_set(packages = packages, trust_timestamps = TRUE)
+# independent steps (e.g. the branches per year or state) run in parallel in
+# `workers` R processes (workers in definitions.yml; 1 = one after another,
+# needs the package crew). Each worker reads and writes its results itself
+# and frees memory after each step. Large files (maps, downloads) are only
+# hashed again when their time stamp changes (needs targets >= 1.8.0)
+workers <- yaml::read_yaml("definitions.yml")$workers %||% 1
+tar_option_set(
+  packages = packages,
+  trust_timestamps = TRUE,
+  controller = if (workers > 1) crew::crew_controller_local(workers = workers, seconds_idle = 60),
+  storage = "worker",
+  retrieval = "worker",
+  memory = "transient",
+  garbage_collection = TRUE
+)
 
 tar_source("R")
 
@@ -48,7 +64,7 @@ list(
   tar_target(states, read_states(definitions$crs_reference)),
 
   # settings of the long-running steps, so they rerun only when these change
-  tar_target(settings_change, pick_settings(definitions, c("years", "crs_reference", "change_top_n"))),
+  tar_target(settings_change, pick_settings(definitions, c("years", "crs_reference", "change_top_n", "change_stats_bands"))),
   tar_target(settings_fields, pick_settings(definitions, "crs_reference")),
   tar_target(settings_crops, pick_settings(definitions, c("years", "crs_reference"))),
   tar_target(
@@ -73,9 +89,21 @@ list(
     pattern = map(croptypes, year),
     format = "file"
   ),
+  # the 500 m rows split into bands, computed in parallel and merged
+  tar_target(
+    change_setup,
+    setup_change_stats(croptypes, pixel_counts, settings_change, legend_file)
+  ),
+  tar_target(change_band_rows, change_setup$bands),
+  tar_target(
+    change_band,
+    compute_change_band(change_band_rows, change_setup, croptypes),
+    pattern = map(change_band_rows),
+    format = "file"
+  ),
   tar_target(
     change_stats,
-    compute_crop_change_stats(croptypes, pixel_counts, settings_change, legend_file),
+    merge_change_bands(change_band, change_setup, pixel_counts, settings_change, legend_file),
     format = "file"
   ),
 

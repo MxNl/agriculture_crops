@@ -157,6 +157,16 @@ specialty_colour: "#E4572E"
 site_sample_n: 1000000
 site_sample_seed: 2026
 
+# number of R processes the pipeline runs independent steps in (targets with
+# the package crew); 1 = one step after another. Each worker needs memory for
+# its step (several GB for the field crops and plots, about 1 GB for a band
+# of the change statistics); reduce if memory runs out
+workers: 32
+
+# the rows of the 500 m grid of the crop change statistics are split into
+# this many bands, computed in parallel by the workers
+change_stats_bands: 48
+
 # site data: the fileshare with the existing geodata (read only) and the
 # folder downloaded site data are written to, in the fileshare's folder
 # structure (can be set to the fileshare to store them there)
