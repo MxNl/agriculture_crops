@@ -286,6 +286,19 @@ build_site_table <- function(site_values, variables, site_sample) {
     values <- arrow::read_parquet(site_values[i])
     table[[variables$name[i]]] <- values$value[match(table$point, values$point)]
   }
+
+  # check: share of points without a value per variable (outside a source's
+  # coverage, its nodata, or a wrong CRS); many missing values point to a
+  # problem of the source
+  missing <- map_dbl(variables$name, \(n) mean(is.na(table[[n]]))) |> set_names(variables$name)
+  if (any(missing > 0.05)) {
+    warning(
+      "Site variables without values at > 5% of the points: ",
+      str_flatten_comma(str_c(names(missing)[missing > 0.05], " (",
+                              scales::label_percent(accuracy = 1)(missing[missing > 0.05]), ")"))
+    )
+  }
+
   arrow::write_parquet(table, path_site_table)
   path_site_table
 }

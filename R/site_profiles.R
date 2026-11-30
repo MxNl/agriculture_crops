@@ -64,6 +64,12 @@ compute_site_profiles <- function(site_table, variables, definitions, legend_fil
   deciles <- list()
   for (var in numeric$name) {
     x <- table[[var]]
+    # variables without values at most points (e.g. a wrong CRS or nodata
+    # value of a source) are left out; build_site_table() warns about them
+    if (sum(!is.na(x)) < 0.5 * length(x)) {
+      message("Site profiles: ", var, " left out, values at < 50% of the points")
+      next
+    }
     wq <- quantile_function(x)
     base_q <- wq(base_w, c(0.25, 0.5, 0.75))
     iqr <- base_q[3] - base_q[1]
@@ -80,7 +86,7 @@ compute_site_profiles <- function(site_table, variables, definitions, legend_fil
         value = as.integer(v), variable = var,
         q25 = q[1], median = q[2], q75 = q[3],
         base_q25 = base_q[1], base_median = base_q[2], base_q75 = base_q[3],
-        shift = if (iqr > 0) (q[2] - base_q[2]) / iqr else NA_real_,
+        shift = if (isTRUE(iqr > 0)) (q[2] - base_q[2]) / iqr else NA_real_,
         weight = sum(w[!is.na(x)])
       )
       crop_share <- tapply(w, class, sum) / sum(w[!is.na(class)])
