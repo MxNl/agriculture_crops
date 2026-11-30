@@ -85,7 +85,9 @@ site_variables <- function() {
       # northness and eastness are stored as 0-200 for -1 to 1
       offset = if_else(name %in% c("northness", "eastness"), -1, 0),
       type = if_else(name == "soil_unit", "categorical", "numeric"),
-      field = if_else(name == "soil_unit", "LBA", NA_character_)
+      field = if_else(name == "soil_unit", "LBA", NA_character_),
+      # CRS of layers whose file has none or a wrong one
+      crs = if_else(name == "recharge", "EPSG:3034", NA_character_)
     )
 }
 
@@ -267,7 +269,7 @@ extract_site_values <- function(layer, variable, site_sample, crs_reference) {
     return(path_site_values(variable$name))
   }
 
-  r <- rast(layer)
+  r <- read_site_raster(layer, variable)
   xy <- vect(as.data.frame(points), geom = c("x", "y"), crs = str_c("EPSG:", crs_reference))
   xy <- project(xy, crs(r))
 
@@ -310,4 +312,11 @@ soil_unit_legend <- function(variables, definitions) {
     st_drop_geometry() |>
     distinct(value = LBA, label = Legende) |>
     arrange(value)
+}
+
+# a variable's raster, with the CRS of the registry where it is set
+read_site_raster <- function(layer, variable) {
+  r <- rast(layer)
+  if (!is.na(variable$crs)) crs(r) <- variable$crs
+  r
 }

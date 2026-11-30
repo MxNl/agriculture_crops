@@ -178,6 +178,14 @@ list(
     format = "file"
   ),
   tar_target(site_table, build_site_table(site_values, site_variable, site_sample), format = "file"),
+  # check of the site layers: downsampled previews (one per variable) on a map
+  tar_target(
+    site_layer_preview,
+    preview_site_layer(site_layer, site_variable, settings_site_data$crs_reference),
+    pattern = map(site_layer, site_variable),
+    iteration = "list"
+  ),
+  tar_target(plots_site_layers, plot_site_layers(site_layer_preview, definitions, states), format = "file"),
   # descriptive profiles of the crops (R/site_profiles.R, R/plot_site_profiles.R)
   tar_target(soil_legend, soil_unit_legend(site_variable, settings_site_data)),
   tar_target(
