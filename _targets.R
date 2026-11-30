@@ -130,6 +130,22 @@ list(
     format = "file"
   ),
   tar_target(site_sample_check, check_site_sample(site_sample, pixel_counts, definitions, legend_file)),
+  # site variables (R/site_data.R): one branch per variable
+  tar_target(settings_site_data, pick_settings(definitions, c("crs_reference", "fileshare_root", "site_data_root"))),
+  tar_target(site_variable, site_variables()),
+  tar_target(
+    site_layer,
+    site_layer(site_variable, settings_site_data),
+    pattern = map(site_variable),
+    format = "file"
+  ),
+  tar_target(
+    site_values,
+    extract_site_values(site_layer, site_variable, site_sample, settings_site_data$crs_reference),
+    pattern = map(site_layer, site_variable),
+    format = "file"
+  ),
+  tar_target(site_table, build_site_table(site_values, site_variable, site_sample), format = "file"),
 
   # Thuenen crop type map --------------------------------------------------------
   tar_target(thuenen_legend_file, definitions$thuenen_legend, format = "file"),

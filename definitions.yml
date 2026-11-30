@@ -157,6 +157,12 @@ specialty_colour: "#E4572E"
 site_sample_n: 1000000
 site_sample_seed: 2026
 
+# site data: the fileshare with the existing geodata (read only) and the
+# folder downloaded site data are written to, in the fileshare's folder
+# structure (can be set to the fileshare to store them there)
+fileshare_root: //fileshare/Data/Geodata
+site_data_root: data/site
+
 # font of all plots, downloaded from Google Fonts if not installed:
 # - Noto Sans: BGR corporate design
 # - Calibri: UBA corporate design (official substitute of its house font Meta

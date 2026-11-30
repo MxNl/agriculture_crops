@@ -37,6 +37,7 @@ when the record was written.
 ## Site profiles of the crops
 
 - [17. Site profiles from a random sample of arable pixels](0017-site-profiles-from-sampled-pixels.md)
+- [18. Site data: sources, resolution and storage](0018-site-data-sources.md)
 
 ## Workflow
 
