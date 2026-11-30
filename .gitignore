@@ -15,6 +15,7 @@
 *.parquet
 *.csv
 *.zip
+*.rds
 
 # images (rendered plots) ----------------------------------------------------
 *.png
@@ -42,5 +43,10 @@ _targets/
 cache/
 plots/
 output/
+
+# intermediate results of the pipeline (e.g. the bands of the change
+# statistics) ----------------------------------------------------------------------
+results/change_bands/
+
 # local settings (e.g. the fileshare path), replace entries of definitions.yml
 definitions.local.yml
