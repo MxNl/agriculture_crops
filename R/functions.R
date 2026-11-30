@@ -575,6 +575,7 @@ start_plot_log <- function() assign("files", character(), envir = plot_log)
 logged_plots <- function() plot_log$files
 
 save_plot <- function(filename, plot, width, ...) {
+  dir.create(dirname(filename), showWarnings = FALSE, recursive = TRUE)
   ggsave(filename, apply_plot_text(plot, width), width = width, ...)
   plot_log$files <- c(plot_log$files, as.character(filename))
   invisible(filename)

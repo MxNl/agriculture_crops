@@ -1,0 +1,120 @@
+# Descriptive site profiles of the arable crops: where each crop is grown
+# compared with all arable land, from the site table of R/site_data.R
+# (target site_profiles; plots in target plots_site_profiles).
+#
+# Each sample point counts for a crop with the number of years it grew the
+# crop (2017-2024), and for the baseline, all arable land, with its number of
+# years with an arable crop; so crop rotation is averaged out and the
+# profiles are proportional to the crop area.
+#
+# - shift: (weighted median of the crop - median of the baseline) / IQR of
+#   the baseline; comparable between variables of different units
+# - selection ratio per decile: the baseline is split into ten classes of
+#   equal weight per variable; ratio = share of the crop's weight in a class /
+#   share of the baseline (0.1); 1 = as often as on average, 2 = twice
+# - soil units (BUEK1000): selection ratio per unit
+#
+# - results/site_profiles.parquet, results/site_deciles.parquet,
+#   results/site_soil_units.parquet
+
+# weighted quantiles: the smallest value whose cumulative weight reaches p.
+# quantile_function(x) sorts x once and returns a function of the weights,
+# so many weightings of one variable (the crops) need one sort only
+quantile_function <- function(x) {
+  o <- order(x, na.last = NA)
+  xs <- x[o]
+  function(w, probs) {
+    ws <- w[o]
+    cw <- cumsum(ws) / sum(ws)
+    xs[findInterval(probs, cw, left.open = TRUE) + 1]
+  }
+}
+weighted_quantile <- function(x, w, probs) quantile_function(x)(w, probs)
+
+# years per point and arable crop (long), and the baseline weight per point
+crop_years <- function(table) {
+  table |>
+    select(point, starts_with("crop_")) |>
+    pivot_longer(-point, values_to = "value") |>
+    filter(value %in% arable_values) |>
+    count(point, value, name = "years")
+}
+
+compute_site_profiles <- function(site_table, variables, definitions, legend_file) {
+  use_context(definitions, legend_file)
+  table <- arrow::read_parquet(site_table)
+  years_long <- crop_years(table)
+  baseline <- years_long |>
+    group_by(point) |>
+    summarise(years = sum(years))
+  base_w <- baseline$years[match(table$point, baseline$point)]
+
+  numeric <- variables |> filter(type == "numeric")
+  crops <- sort(unique(years_long$value))
+  # weights per crop and point (0 where the crop never grew), as columns
+  crop_w <- map(crops, \(v) {
+    yl <- years_long |> filter(value == v)
+    w <- numeric(nrow(table))
+    w[match(yl$point, table$point)] <- yl$years
+    w
+  }) |>
+    set_names(crops)
+
+  profiles <- list()
+  deciles <- list()
+  for (var in numeric$name) {
+    x <- table[[var]]
+    wq <- quantile_function(x)
+    base_q <- wq(base_w, c(0.25, 0.5, 0.75))
+    iqr <- base_q[3] - base_q[1]
+    # decile classes of the baseline; their medians as positions
+    breaks <- unique(wq(base_w, seq(0, 1, 0.1)))
+    class <- findInterval(x, breaks, rightmost.closed = TRUE, all.inside = TRUE)
+    base_share <- tapply(base_w, class, sum) / sum(base_w[!is.na(class)])
+    class_mid <- tapply(seq_along(x), class, \(i) weighted_quantile(x[i], base_w[i], 0.5))
+
+    for (v in names(crop_w)) {
+      w <- crop_w[[v]]
+      q <- wq(w, c(0.25, 0.5, 0.75))
+      profiles[[length(profiles) + 1]] <- tibble(
+        value = as.integer(v), variable = var,
+        q25 = q[1], median = q[2], q75 = q[3],
+        base_q25 = base_q[1], base_median = base_q[2], base_q75 = base_q[3],
+        shift = if (iqr > 0) (q[2] - base_q[2]) / iqr else NA_real_,
+        weight = sum(w[!is.na(x)])
+      )
+      crop_share <- tapply(w, class, sum) / sum(w[!is.na(class)])
+      deciles[[length(deciles) + 1]] <- tibble(
+        value = as.integer(v), variable = var,
+        class = as.integer(names(base_share)),
+        position = as.numeric(class_mid[names(base_share)]),
+        ratio = as.numeric(crop_share[names(base_share)] / base_share)
+      )
+    }
+  }
+
+  # soil units: selection ratio per unit with >= 0.5 % of the arable land
+  unit <- table$soil_unit
+  unit_base <- tapply(base_w, unit, sum) / sum(base_w[!is.na(unit)])
+  soil_units <- map(names(crop_w), \(v) {
+    w <- crop_w[[v]]
+    share <- tapply(w, unit, sum) / sum(w[!is.na(unit)])
+    tibble(
+      value = as.integer(v), unit = as.integer(names(unit_base)),
+      base_share = as.numeric(unit_base),
+      ratio = as.numeric(share[names(unit_base)] / unit_base)
+    )
+  }) |>
+    list_rbind() |>
+    filter(base_share >= 0.005)
+
+  dir.create("results", showWarnings = FALSE)
+  paths <- c(
+    "results/site_profiles.parquet", "results/site_deciles.parquet",
+    "results/site_soil_units.parquet"
+  )
+  arrow::write_parquet(list_rbind(profiles), paths[1])
+  arrow::write_parquet(list_rbind(deciles), paths[2])
+  arrow::write_parquet(soil_units, paths[3])
+  paths
+}

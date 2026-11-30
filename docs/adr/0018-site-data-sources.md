@@ -16,8 +16,13 @@ site data differ in resolution and map scale.
 - Read data on the fileshare in place (`fileshare_root`, read only):
   - soil: BGR maps 1:1 000 000 as 250 m rasters (available water capacity
     of the root zone, field capacity, effective root zone depth);
-  - terrain: EU-DEM v1.1, 25 m (elevation); KIT rasters, 100 m (topographic
-    wetness index, distance to streams);
+  - terrain: EU-DEM v1.1, 25 m (elevation); KIT raster, 100 m (distance to
+    streams);
+  - soil units: BGR soil map 1:1 000 000 (BÜK1000), 72 associations of soil
+    types and parent material with one legend for all of Germany, as a
+    categorical variable (polygon of each point). BÜK250 is not usable as a
+    soil type map: its units are numbered per map sheet, the legend is in a
+    separate database that is not distributed;
   - hydrology: BGR groundwater recharge and seepage rate (1 km / 250 m).
 - Download what is missing or newer into `site_data_root`, in the folder
   structure of the fileshare, so the files can be moved there or the
@@ -28,7 +33,17 @@ site data differ in resolution and map scale.
     plough layer);
   - climate: DWD multi-annual grids 1991–2020 (1 km; the fileshare holds
     the normals up to 1981–2010 only): mean temperature, precipitation,
-    climatic water balance, frost days.
+    climatic water balance, frost days. The grids get the 7-parameter DHDN
+    datum shift (EPSG:31467 cannot be transformed without a PROJ grid file);
+  - terrain derivatives of the European DTM, Hengl & Parente (2021, Zenodo
+    4495449): slope, northness, eastness (30 m), topographic wetness index
+    (50 m; replaces the 100 m KIT index), topographic position index and
+    valley bottom flatness (100 m). Each European layer is downloaded,
+    cropped to Germany and deleted; reading only the window over HTTP is
+    limited by the number of requests and takes far longer. Stored values
+    are scaled integers (slope ×2, northness/eastness 0–200 for −1 to 1,
+    wetness ×10, position and valley flatness ×100); the scales are inferred
+    from the value ranges and the dataset description.
 - Read every variable at each sample point at its own resolution (nearest
   cell, the points projected into the raster's CRS); no common grid.
 
@@ -46,6 +61,9 @@ site data differ in resolution and map scale.
 
 - BÜK200 / BÜK250 soil types: categorical and of similar scale; can be
   added as a categorical variable.
-- Geomorpho90m (90 m) for terrain derivatives: planned; the European 30 m
-  derivatives of Hengl & Parente (2021) are an alternative at finer
-  resolution (open question).
+- Geomorpho90m (Amatulli et al. 2020, 90 m) for terrain derivatives: the
+  European derivatives are finer (30–100 m) and derived from a European DTM
+  that matches the EU-DEM elevation; Geomorpho90m would only add curvature
+  measures, which matter little at the scale of the soil and climate data.
+- The 1 km terrain variables of Amatulli et al. (2018) on the fileshare: too
+  coarse for fields.

@@ -178,6 +178,18 @@ list(
     format = "file"
   ),
   tar_target(site_table, build_site_table(site_values, site_variable, site_sample), format = "file"),
+  # descriptive profiles of the crops (R/site_profiles.R, R/plot_site_profiles.R)
+  tar_target(soil_legend, soil_unit_legend(site_variable, settings_site_data)),
+  tar_target(
+    site_profiles,
+    compute_site_profiles(site_table, site_variable, settings_site_sample, legend_file),
+    format = "file"
+  ),
+  tar_target(
+    plots_site_profiles,
+    plot_site_profiles(site_profiles, site_variable, soil_legend, definitions, legend_file),
+    format = "file"
+  ),
 
   # Thuenen crop type map --------------------------------------------------------
   tar_target(thuenen_legend_file, definitions$thuenen_legend, format = "file"),

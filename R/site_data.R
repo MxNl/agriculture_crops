@@ -14,10 +14,13 @@
 # variables ----------------------------------------------------------------------
 
 # name, group, label (with unit), source ("share": a raster on the fileshare,
-# path relative to fileshare_root; "download": prepared by prepare_<name>()
-# or a shared preparation, path relative to site_data_root) and the factor
-# to convert the stored values to the unit of the label
+# path relative to fileshare_root; "download": prepared by
+# prepare_site_layer(), path relative to site_data_root), and scale and
+# offset to convert the stored values to the unit of the label
+# (value = stored * scale + offset). Categorical variables are polygon maps
+# whose attribute `field` holds the class of a point
 site_variables <- function() {
+  terrain <- "digital_elevation_model_derived_products/europe/time_invariant/raster/hengl_parente_2021/data"
   tribble(
     ~name, ~group, ~label, ~source, ~path, ~scale,
     # soil: BGR maps 1:1 000 000 as 250 m rasters (fileshare)
@@ -43,8 +46,20 @@ site_variables <- function() {
     # terrain: EU-DEM 25 m (fileshare), KIT 100 m (fileshare)
     "elevation", "terrain", "Elevation (m)", "share",
     "digital_elevation_model/germany/time_invariant/gridded_grid/eudem/data", 1,
-    "twi", "terrain", "Topographic wetness index", "share",
-    "kit_raster/raster/TWI.tif", 1,
+    # terrain: derivatives of the European DTM, Hengl & Parente (2021),
+    # 30-100 m (download; stored scaled to integers)
+    "slope", "terrain", "Slope (%)", "download",
+    file.path(terrain, "slope_percent_30m_germany.tif"), 0.5,
+    "northness", "terrain", "Northness (-1 south to 1 north)", "download",
+    file.path(terrain, "northness_30m_germany.tif"), 0.01,
+    "eastness", "terrain", "Eastness (-1 west to 1 east)", "download",
+    file.path(terrain, "easterness_30m_germany.tif"), 0.01,
+    "wetness_index", "terrain", "Topographic wetness index", "download",
+    file.path(terrain, "topidx_50m_germany.tif"), 0.1,
+    "terrain_position", "terrain", "Topographic position index (+ ridge, - hollow)", "download",
+    file.path(terrain, "tpi_100m_germany.tif"), 0.01,
+    "valley_bottom", "terrain", "Valley bottom flatness (MRVBF)", "download",
+    file.path(terrain, "vbf_100m_germany.tif"), 0.01,
     "stream_distance", "terrain", "Distance to streams (m)", "share",
     "kit_raster/raster/stream_dist.tif", 1,
     # climate: DWD normals 1991-2020, 1 km (download)
@@ -60,8 +75,18 @@ site_variables <- function() {
     "recharge", "hydrology", "Groundwater recharge (mm/year)", "share",
     "groundwater_recharge/germany/nearly_time_invariant/raster/bgr/data/GWN1000__3034_v1_raster1.tif", 1,
     "seepage", "hydrology", "Seepage rate (mm/year)", "share",
-    "seepage_rate/germany/nearly_time_invariant/raster/bgr/data/swr1000_250.tif", 1
-  )
+    "seepage_rate/germany/nearly_time_invariant/raster/bgr/data/swr1000_250.tif", 1,
+    # soil units of the BGR soil map 1:1 000 000 (fileshare): 72 associations
+    # of soil types and parent material, one legend for all of Germany
+    "soil_unit", "soil", "Soil unit (B\u00DCK1000)", "share",
+    "soil_type/germany/time_invariant/shape/buek1000de_v21/data/buek1000de_v21.shp", 1
+  ) |>
+    mutate(
+      # northness and eastness are stored as 0-200 for -1 to 1
+      offset = if_else(name %in% c("northness", "eastness"), -1, 0),
+      type = if_else(name == "soil_unit", "categorical", "numeric"),
+      field = if_else(name == "soil_unit", "LBA", NA_character_)
+    )
 }
 
 # full path of a variable's raster
@@ -129,6 +154,29 @@ prepare_dwd <- function(folder, file, path_out) {
   path_out
 }
 
+# terrain derivatives of the European DTM (Hengl & Parente 2021, Zenodo
+# 4495449): the European file is downloaded and cropped to Germany (EPSG:3035
+# kept, the points are projected into it); reading only the window over HTTP
+# takes much longer, as it is limited by the number of requests. The
+# European file is deleted afterwards
+prepare_hengl <- function(file, path_out) {
+  url <- str_glue(
+    "https://zenodo.org/records/4495449/files/",
+    "{file}_0..0cm_2000..2018_eumap_epsg3035_v0.2.tif?download=1"
+  )
+  dir.create(dirname(path_out), showWarnings = FALSE, recursive = TRUE)
+  # next to the output: the European file is large (up to 5.5 GB)
+  path_europe <- str_c(path_out, ".europe.tif")
+  on.exit(unlink(path_europe))
+  status <- curl::multi_download(url, path_europe, resume = TRUE, progress = FALSE)
+  if (!status$success) stop("Download failed: ", url)
+
+  r <- rast(path_europe)
+  crop(r, germany_window(crs(r)), filename = path_out, overwrite = TRUE,
+       datatype = datatype(r), gdal = c("COMPRESS=DEFLATE", "TILED=YES"))
+  path_out
+}
+
 # how each downloaded variable is prepared
 prepare_site_layer <- function(variable, definitions) {
   path_out <- site_layer_path(variable, definitions)
@@ -142,6 +190,14 @@ prepare_site_layer <- function(variable, definitions) {
     water_balance = "water_balance/grids_germany_multi_annual_water_balance_1991-2020_17.asc.gz",
     frost_days = "frost_days/grids_germany_multi_annual_frost_days_1991-2020_17.asc.gz"
   )
+  hengl <- c(
+    slope = "dtm_slope.percent_gedi.eml_m_30m",
+    northness = "dtm_northness_gedi.grass7_m_30m",
+    eastness = "dtm_easterness_gedi.grass7_m_30m",
+    wetness_index = "dtm_topidx_gedi.eml_m_50m",
+    terrain_position = "dtm_tpi_gedi.saga.gis_m_100m",
+    valley_bottom = "dtm_vbf_gedi.saga.gis_m_100m"
+  )
   soilgrids <- c(
     clay = "clay", sand = "sand", silt = "silt", ph = "phh2o", soc = "soc",
     coarse_fragments = "cfvo"
@@ -150,6 +206,8 @@ prepare_site_layer <- function(variable, definitions) {
   if (variable$name %in% names(dwd)) {
     parts <- str_split_1(dwd[[variable$name]], "/")
     prepare_dwd(parts[1], parts[2], path_out)
+  } else if (variable$name %in% names(hengl)) {
+    prepare_hengl(hengl[[variable$name]], path_out)
   } else if (variable$name %in% names(soilgrids)) {
     prepare_soilgrids(soilgrids[[variable$name]], path_out, crs_reference)
   } else {
@@ -191,13 +249,29 @@ path_site_values <- \(name) str_glue("results/site_values/{name}.parquet")
 # are moved into the raster's CRS); returns the path
 extract_site_values <- function(layer, variable, site_sample, crs_reference) {
   message(str_glue("{format(Sys.time(), '%H:%M')} extracting {variable$name}"))
-  r <- rast(layer)
   points <- arrow::read_parquet(site_sample, col_select = c(point, x, y))
+  dir.create("results/site_values", showWarnings = FALSE, recursive = TRUE)
+
+  # categorical: the class of the polygon a point lies in (one spatial join
+  # with a spatial index)
+  if (variable$type == "categorical") {
+    polygons <- st_read(layer, quiet = TRUE) |> select(class = all_of(variable$field))
+    xy <- st_as_sf(points, coords = c("x", "y"), crs = crs_reference) |>
+      st_transform(st_crs(polygons))
+    joined <- st_join(xy, polygons, join = st_intersects, left = TRUE) |>
+      st_drop_geometry() |>
+      # points on a polygon border: the first polygon
+      distinct(point, .keep_all = TRUE)
+    tibble(point = points$point, value = joined$class[match(points$point, joined$point)]) |>
+      arrow::write_parquet(path_site_values(variable$name))
+    return(path_site_values(variable$name))
+  }
+
+  r <- rast(layer)
   xy <- vect(as.data.frame(points), geom = c("x", "y"), crs = str_c("EPSG:", crs_reference))
   xy <- project(xy, crs(r))
 
-  values <- terra::extract(r[[1]], xy, ID = FALSE)[[1]] * variable$scale
-  dir.create("results/site_values", showWarnings = FALSE, recursive = TRUE)
+  values <- terra::extract(r[[1]], xy, ID = FALSE)[[1]] * variable$scale + variable$offset
   tibble(point = points$point, value = values) |>
     arrow::write_parquet(path_site_values(variable$name))
   path_site_values(variable$name)
@@ -214,4 +288,13 @@ build_site_table <- function(site_values, variables, site_sample) {
   }
   arrow::write_parquet(table, path_site_table)
   path_site_table
+}
+
+# legend of the soil units (BUEK1000): number and short legend
+soil_unit_legend <- function(variables, definitions) {
+  layer <- site_layer_path(filter(variables, name == "soil_unit"), definitions)
+  st_read(layer, quiet = TRUE) |>
+    st_drop_geometry() |>
+    distinct(value = LBA, label = Legende) |>
+    arrange(value)
 }
