@@ -163,7 +163,7 @@ list(
   tar_target(site_variable, site_variables()),
   tar_target(
     site_layer,
-    site_layer(site_variable, settings_site_data),
+    get_site_layer(site_variable, settings_site_data),
     pattern = map(site_variable),
     format = "file"
   ),

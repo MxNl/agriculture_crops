@@ -171,7 +171,7 @@ prepare_eudem_vrt <- function(variable, definitions) {
 }
 
 # the raster of a variable, prepared if it is a download; returns the path
-site_layer <- function(variable, definitions) {
+get_site_layer <- function(variable, definitions) {
   if (variable$source == "download") {
     prepare_site_layer(variable, definitions)
   } else if (variable$name == "elevation") {
