@@ -42,3 +42,5 @@ _targets/
 cache/
 plots/
 output/
+# local settings (e.g. the fileshare path), replace entries of definitions.yml
+definitions.local.yml

@@ -39,7 +39,17 @@ use_context <- function(definitions, legend_file = NULL, states = NULL) {
   invisible()
 }
 
-read_definitions <- function(path) yaml::read_yaml(path)
+# settings: definitions.yml, with the entries of definitions.local.yml (if
+# it exists; not in git, e.g. for the fileshare path) replacing those of the
+# same name
+path_definitions_local <- "definitions.local.yml"
+read_definitions <- function(path, path_local = path_definitions_local) {
+  definitions <- yaml::read_yaml(path)
+  if (file.exists(path_local)) {
+    definitions <- modifyList(definitions, yaml::read_yaml(path_local))
+  }
+  definitions
+}
 
 # the settings a long-running step reads: its target reruns only when these
 # change, not on every change of definitions.yml (e.g. of plot settings)

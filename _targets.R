@@ -38,12 +38,15 @@ packages <- c(
 for (package in packages) {
   suppressPackageStartupMessages(library(package, character.only = TRUE))
 }
+tar_source("R")
+
 # independent steps (e.g. the branches per year or state) run in parallel in
-# `workers` R processes (workers in definitions.yml; 1 = one after another,
-# needs the package crew). Each worker reads and writes its results itself
-# and frees memory after each step. Large files (maps, downloads) are only
-# hashed again when their time stamp changes (needs targets >= 1.8.0)
-workers <- yaml::read_yaml("definitions.yml")$workers %||% 1
+# `workers` R processes (workers in definitions.yml or definitions.local.yml;
+# 1 = one after another, needs the package crew). Each worker reads and
+# writes its results itself and frees memory after each step. Large files
+# (maps, downloads) are only hashed again when their time stamp changes
+# (needs targets >= 1.8.0)
+workers <- read_definitions("definitions.yml")$workers %||% 1
 tar_option_set(
   packages = packages,
   trust_timestamps = TRUE,
@@ -54,12 +57,13 @@ tar_option_set(
   garbage_collection = TRUE
 )
 
-tar_source("R")
-
 list(
   # settings and shared inputs ------------------------------------------------
   tar_target(definitions_file, "definitions.yml", format = "file"),
-  tar_target(definitions, read_definitions(definitions_file)),
+  # read on every run, so changes of definitions.local.yml (not tracked as a
+  # file, it may not exist) are noticed; the steps rerun only if the
+  # settings changed
+  tar_target(definitions, read_definitions(definitions_file), cue = tar_cue(mode = "always")),
   tar_target(legend_file, download_croptypes_legend(), format = "file"),
   tar_target(states, read_states(definitions$crs_reference)),
 

@@ -169,7 +169,9 @@ change_stats_bands: 48
 
 # site data: the fileshare with the existing geodata (read only) and the
 # folder downloaded site data are written to, in the fileshare's folder
-# structure (can be set to the fileshare to store them there)
+# structure (can be set to the fileshare to store them there). Set private
+# paths in definitions.local.yml (not in git), which replaces entries of
+# this file, e.g. a line "fileshare_root: //server/share/Geodata"
 fileshare_root: //fileshare/Data/Geodata
 site_data_root: data/site
 
