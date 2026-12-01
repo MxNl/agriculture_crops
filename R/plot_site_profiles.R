@@ -18,7 +18,7 @@ plot_site_profiles <- function(site_profiles, variables, category_labels, defini
   categories <- arrow::read_parquet(site_profiles[3])
 
   caption_site <- str_c(
-    "Data: DLR CropTypes V02 (Asam et al. 2022; Gessner et al. 2025), BGR (incl. B\u00DCK200/250), ",
+    "Data: DLR CropTypes V02 (Asam et al. 2022; Gessner et al. 2025), BGR (B\u00DCK200/250, H\u00DCK250, SQR1000), ",
     "SoilGrids 2.0 (ISRIC), DWD, Hengl & Parente (2021), KIT."
   )
   sample_text <- str_glue(
@@ -104,13 +104,16 @@ plot_site_profiles <- function(site_profiles, variables, category_labels, defini
       legend.key.width = unit(2.5, "cm"),
       legend.title.position = "top"
     )
-  save_plot("plots/site_profiles_shift.png", plot_shift, width = 16, height = 11, dpi = 300,
-            bg = "white")
+  save_plot("plots/site_profiles_shift.png", plot_shift,
+            width = 5 + 0.42 * nrow(variable_info), height = 12, dpi = 300, bg = "white")
 
   # 2. selection ratios per decile, one plot per group -------------------------------
   for (g in group_levels) {
     vars_g <- variable_info |> filter(group == g)
     if (nrow(vars_g) == 0) next
+    # at most six panels per row
+    n_col <- min(6, nrow(vars_g))
+    n_row <- ceiling(nrow(vars_g) / n_col)
     d <- deciles |>
       filter(variable %in% vars_g$name) |>
       add_crop() |>
@@ -128,7 +131,7 @@ plot_site_profiles <- function(site_profiles, variables, category_labels, defini
       geom_tile(colour = "white", linewidth = 0.3) +
       scale_ratio(name = "Selection ratio\n(1 = as on all arable land)") +
       scale_x_continuous(breaks = c(1, 10), labels = c("low", "high"), expand = expansion(0)) +
-      facet_wrap(~strip, nrow = 1) +
+      facet_wrap(~strip, ncol = n_col) +
       labs(
         title = str_glue("Where are the crops grown? {str_to_sentence(g)}"),
         subtitle = str_glue(
@@ -152,7 +155,7 @@ plot_site_profiles <- function(site_profiles, variables, category_labels, defini
       )
     save_plot(
       str_glue("plots/site_profiles_deciles_{g}.png"), plot_deciles,
-      width = 4 + 2.6 * nrow(vars_g), height = 10, dpi = 300, bg = "white"
+      width = 4 + 2.6 * n_col, height = 3 + 7 * n_row, dpi = 300, bg = "white"
     )
   }
 

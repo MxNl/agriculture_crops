@@ -31,18 +31,27 @@ site_variables <- function() {
     "rootzone_depth", "soil", "Effective root zone depth (dm)", "share",
     "soil_root_zone_depth_effective/germany/time_invariant/raster/root_zone_depth_effective/data/we1000_250.tif", 1,
     # soil: SoilGrids 2.0, 250 m, mean of 0-30 cm (download)
-    "clay", "soil", "Clay, 0-30 cm (%)", "download",
-    "soil_properties/global/time_invariant/raster/soilgrids/data/clay_0-30cm_mean.tif", 0.1,
+    # texture from coarse to fine
     "sand", "soil", "Sand, 0-30 cm (%)", "download",
     "soil_properties/global/time_invariant/raster/soilgrids/data/sand_0-30cm_mean.tif", 0.1,
     "silt", "soil", "Silt, 0-30 cm (%)", "download",
     "soil_properties/global/time_invariant/raster/soilgrids/data/silt_0-30cm_mean.tif", 0.1,
+    "clay", "soil", "Clay, 0-30 cm (%)", "download",
+    "soil_properties/global/time_invariant/raster/soilgrids/data/clay_0-30cm_mean.tif", 0.1,
     "ph", "soil", "pH (H2O), 0-30 cm", "download",
     "soil_properties/global/time_invariant/raster/soilgrids/data/phh2o_0-30cm_mean.tif", 0.1,
     "soc", "soil", "Organic carbon, 0-30 cm (g/kg)", "download",
     "soil_properties/global/time_invariant/raster/soilgrids/data/soc_0-30cm_mean.tif", 0.1,
     "coarse_fragments", "soil", "Coarse fragments, 0-30 cm (vol. %)", "download",
     "soil_properties/global/time_invariant/raster/soilgrids/data/cfvo_0-30cm_mean.tif", 0.1,
+    "bulk_density", "soil", "Bulk density, 0-30 cm (g/cm\u00B3)", "download",
+    "soil_properties/global/time_invariant/raster/soilgrids/data/bdod_0-30cm_mean.tif", 0.01,
+    "cec", "soil", "Cation exchange capacity, 0-30 cm (cmol(c)/kg)", "download",
+    "soil_properties/global/time_invariant/raster/soilgrids/data/cec_0-30cm_mean.tif", 0.1,
+    # yield potential of arable soils: Muencheberg Soil Quality Rating, BGR
+    # 1:1 000 000, 250 m (download)
+    "soil_quality", "soil", "Soil quality rating (SQR, 0-102)", "download",
+    "soil_quality_rating/germany/time_invariant/raster/sqr1000/data/sqr1000_250_v10.tif", 1,
     # terrain: EU-DEM 25 m (fileshare), KIT 100 m (fileshare)
     "elevation", "terrain", "Elevation (m)", "share",
     "digital_elevation_model/germany/time_invariant/gridded_grid/eudem/data", 1,
@@ -62,20 +71,56 @@ site_variables <- function() {
     file.path(terrain, "vbf_100m_germany.tif"), 0.01,
     "stream_distance", "terrain", "Distance to streams (m)", "share",
     "kit_raster/raster/stream_dist.tif", 1,
-    # climate: DWD normals 1991-2020, 1 km (download)
-    "temperature", "climate", "Mean air temperature (°C)", "download",
+    # climate: DWD normals 1991-2020, 1 km (download); the year, and the
+    # seasons that matter for arable crops: sowing of winter crops (Sep-Oct)
+    # and of spring crops (Mar-Apr), the main growth of cereals (Apr-Jul),
+    # the summer of the late crops maize and sugar beet (Jun-Aug), winter
+    "temperature", "climate", "Mean air temperature (\u00B0C)", "download",
     "temperature/germany/longterm/gridded/dwd/data/air_temp_mean_1991-2020_17.tif", 0.1,
-    "precipitation", "climate", "Precipitation (mm/year)", "download",
-    "precipitation/germany/longterm/gridded/dwd/data/precipitation_1991-2020_17.tif", 1,
-    "water_balance", "climate", "Climatic water balance (mm/year)", "download",
-    "water_balance/germany/longterm/gridded/dwd/data/water_balance_1991-2020_17.tif", 1,
+    "growing_degree_days", "climate", "Growing degree days, Apr-Oct, base 5 \u00B0C (\u00B0C d)", "download",
+    "temperature/germany/longterm/gridded/dwd/data/growing_degree_days_04-10_1991-2020.tif", 1,
     "frost_days", "climate", "Frost days (days/year)", "download",
     "frost_days/germany/longterm/gridded/dwd/data/frost_days_1991-2020_17.tif", 1,
+    "hot_days", "climate", "Hot days, max. \u2265 30 \u00B0C (days/year)", "download",
+    "hot_days/germany/longterm/gridded/dwd/data/hot_days_1991-2020_17.tif", 1,
+    "vegetation_begin", "climate", "Begin of the vegetation period (day of year)", "download",
+    "vegetation_period/germany/longterm/gridded/dwd/data/vegetation_begin_1992-2020.tif", 1,
+    "vegetation_end", "climate", "End of the vegetation period (day of year)", "download",
+    "vegetation_period/germany/longterm/gridded/dwd/data/vegetation_end_1992-2020.tif", 1,
+    "radiation", "climate", "Global radiation (kWh/m\u00B2/year)", "download",
+    "radiation_global/germany/longterm/gridded/dwd/data/radiation_global_1991-2020.tif", 1,
+    "precipitation", "climate", "Precipitation (mm/year)", "download",
+    "precipitation/germany/longterm/gridded/dwd/data/precipitation_1991-2020_17.tif", 1,
+    "precipitation_sowing_autumn", "climate", "Precipitation, Sep-Oct (mm)", "download",
+    "precipitation/germany/longterm/gridded/dwd/data/precipitation_09-10_1991-2020.tif", 1,
+    "precipitation_winter", "climate", "Precipitation, Dec-Feb (mm)", "download",
+    "precipitation/germany/longterm/gridded/dwd/data/precipitation_12-02_1991-2020.tif", 1,
+    "precipitation_sowing_spring", "climate", "Precipitation, Mar-Apr (mm)", "download",
+    "precipitation/germany/longterm/gridded/dwd/data/precipitation_03-04_1991-2020.tif", 1,
+    "precipitation_growth", "climate", "Precipitation, Apr-Jul (mm)", "download",
+    "precipitation/germany/longterm/gridded/dwd/data/precipitation_04-07_1991-2020.tif", 1,
+    "precipitation_summer", "climate", "Precipitation, Jun-Aug (mm)", "download",
+    "precipitation/germany/longterm/gridded/dwd/data/precipitation_06-08_1991-2020.tif", 1,
+    "water_balance", "climate", "Climatic water balance (mm/year)", "download",
+    "water_balance/germany/longterm/gridded/dwd/data/water_balance_1991-2020_17.tif", 1,
+    "water_balance_growth", "climate", "Climatic water balance, Apr-Jul (mm)", "download",
+    "water_balance/germany/longterm/gridded/dwd/data/water_balance_04-07_1991-2020.tif", 1,
+    "water_balance_summer", "climate", "Climatic water balance, Jun-Aug (mm)", "download",
+    "water_balance/germany/longterm/gridded/dwd/data/water_balance_06-08_1991-2020.tif", 1,
     # hydrology: BGR 1:1 000 000 (fileshare)
     "recharge", "hydrology", "Groundwater recharge (mm/year)", "share",
     "groundwater_recharge/germany/nearly_time_invariant/raster/bgr/data/GWN1000__3034_v1_raster1.tif", 1,
     "seepage", "hydrology", "Seepage rate (mm/year)", "share",
     "seepage_rate/germany/nearly_time_invariant/raster/bgr/data/swr1000_250.tif", 1,
+    # hydrogeological map 1:250 000, HUEK250 v1.0.3 (download; newer than the
+    # HUEK200 v3 on the fileshare): the polygon of a point (OBJECTID), and
+    # attributes of its uppermost hydrogeological unit
+    "huek250_unit", "hydrology", "Hydrogeological unit (H\u00DCK250)", "download",
+    "hydrogeological_map/germany/time_invariant/shape/huek250_bgr/data/huek250__25832_v103_poly.shp", 1,
+    "rock_consolidation", "hydrology", "Rock consolidation (H\u00DCK250)", "attribute", NA, 1,
+    "rock_geochemistry", "hydrology", "Geochemical rock type (H\u00DCK250)", "attribute", NA, 1,
+    "aquifer_permeability", "hydrology", "Permeability of the upper aquifer, m/s (H\u00DCK250)", "attribute", NA, 1,
+    "aquifer_cavity", "hydrology", "Cavity type of the upper aquifer (H\u00DCK250)", "attribute", NA, 1,
     # map units of the BGR soil map 1:250 000 (fileshare): the key TKLE_NR of
     # the polygon of a point, for the attributes of the BUEK200 database
     "buek250_unit", "soil", "Map unit (B\u00DCK250)", "share",
@@ -91,11 +136,18 @@ site_variables <- function() {
       offset = if_else(name %in% c("northness", "eastness"), -1, 0),
       # key: a polygon attribute that is not analysed itself, only joined
       type = case_when(
-        name == "buek250_unit" ~ "key",
-        name %in% c("soil_type", "groundwater_class") ~ "categorical",
+        name %in% c("buek250_unit", "huek250_unit") ~ "key",
+        source %in% c("buek200", "attribute") & name != "groundwater_level" ~ "categorical",
         .default = "numeric"
       ),
-      field = if_else(name == "buek250_unit", "TKLE_NR", NA_character_),
+      # the polygon attribute of a key, or of an attribute variable
+      field = unname(c(
+        buek250_unit = "TKLE_NR", huek250_unit = "OBJECTID",
+        rock_consolidation = "VF_bez", rock_geochemistry = "GC_bez",
+        aquifer_permeability = "kf_bez", aquifer_cavity = "HA_bez"
+      )[name]),
+      # attribute variables: the key variable whose polygons hold them
+      key = if_else(source == "attribute", "huek250_unit", NA_character_),
       # CRS of layers whose file has none or a wrong one
       crs = if_else(name == "recharge", "EPSG:3034", NA_character_)
     )
@@ -103,7 +155,7 @@ site_variables <- function() {
 
 # the variables read from a layer (all but the derived ones)
 site_layer_variables <- function(variables) {
-  variables |> filter(source != "buek200")
+  variables |> filter(!source %in% c("buek200", "attribute"))
 }
 
 # full path of a variable's raster
@@ -145,29 +197,70 @@ prepare_soilgrids <- function(property, path_out, crs_reference) {
 }
 
 # DWD multi-annual grids (1 km, ASCII grid in Gauss-Krueger zone 3,
-# EPSG:31467), stored as GeoTIFF
-prepare_dwd <- function(folder, file, path_out) {
-  url <- str_glue(
-    "https://opendata.dwd.de/climate_environment/CDC/grids_germany/multi_annual/",
-    "{folder}/{file}"
-  )
-  path_gz <- tempfile(fileext = ".asc.gz")
-  on.exit(unlink(path_gz))
-  status <- curl::multi_download(url, path_gz, progress = FALSE)
-  if (!status$success) stop("Download failed: ", url)
-
-  # GDAL reads the gzipped grid directly
-  r <- rast(str_c("/vsigzip/", path_gz))
-  # Gauss-Krueger zone 3 (EPSG:31467) with the standard 7-parameter DHDN
-  # datum shift: needs no PROJ grid file (without one EPSG:31467 cannot be
-  # transformed) and is accurate to a few metres, well below the 1 km cells
-  crs(r) <- str_c(
-    "+proj=tmerc +lat_0=0 +lon_0=9 +k=1 +x_0=3500000 +y_0=0 +ellps=bessel ",
-    "+towgs84=598.1,73.7,418.2,0.202,0.045,-2.455,6.7 +units=m +no_defs"
-  )
-  r <- classify(r, cbind(-999, NA))
+# EPSG:31467; gzipped or zipped), stored as GeoTIFF. Several files (months)
+# are combined: "sum" (precipitation, water balance of a season) or "gdd"
+# (growing degree days from monthly mean temperatures in 0.1 degC: per month
+# max(T - 5, 0) * days, an approximation of the daily sum)
+prepare_dwd <- function(files, path_out, combine = c("sum", "gdd")) {
+  combine <- match.arg(combine)
+  base <- "https://opendata.dwd.de/climate_environment/CDC/grids_germany/multi_annual"
+  grids <- map(files, \(file) {
+    path_dl <- tempfile(fileext = str_c(".", tools::file_ext(file)))
+    status <- curl::multi_download(str_c(base, "/", file), path_dl, progress = FALSE)
+    if (!status$success) stop("Download failed: ", file)
+    if (str_ends(file, "\\.zip")) {
+      # zipped grids (radiation) start with a text header before the ASCII
+      # grid: dropped, the grid written to a plain .asc
+      lines <- read_lines(unz(path_dl, str_replace(basename(file), "\\.zip$", ".asc")))
+      path_asc <- tempfile(fileext = ".asc")
+      write_lines(lines[seq(str_which(lines, "^NCOLS")[1], length(lines))], path_asc)
+      r <- rast(path_asc) * 1
+      unlink(path_asc)
+    } else {
+      # GDAL reads the gzipped grid directly
+      r <- rast(str_c("/vsigzip/", path_dl))
+    }
+    # Gauss-Krueger zone 3 (EPSG:31467) with the standard 7-parameter DHDN
+    # datum shift: needs no PROJ grid file (without one EPSG:31467 cannot be
+    # transformed) and is accurate to a few metres, well below the 1 km cells
+    crs(r) <- str_c(
+      "+proj=tmerc +lat_0=0 +lon_0=9 +k=1 +x_0=3500000 +y_0=0 +ellps=bessel ",
+      "+towgs84=598.1,73.7,418.2,0.202,0.045,-2.455,6.7 +units=m +no_defs"
+    )
+    # in memory, so the downloaded file can be deleted
+    r <- classify(r, cbind(-999, NA)) * 1
+    unlink(path_dl)
+    r
+  })
+  r <- if (combine == "sum") {
+    reduce(grids, `+`)
+  } else {
+    days <- c(31, 28.25, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
+    months <- as.integer(str_extract(files, "(?<=_)\\d{2}(?=\\.asc)"))
+    reduce(map2(grids, days[months], \(g, d) max(g / 10 - 5, 0) * d), `+`)
+  }
   dir.create(dirname(path_out), showWarnings = FALSE, recursive = TRUE)
   writeRaster(r, path_out, overwrite = TRUE, gdal = "COMPRESS=DEFLATE")
+  path_out
+}
+
+# a zipped BGR dataset (download.bgr.de): the files of the layer (all files
+# named like path_out, e.g. .shp, .dbf, .shx, .prj) unpacked next to
+# path_out
+prepare_bgr_zip <- function(url, path_out) {
+  path_zip <- tempfile(fileext = ".zip")
+  on.exit(unlink(path_zip))
+  status <- curl::multi_download(url, path_zip, progress = FALSE)
+  if (!status$success) stop("Download failed: ", url)
+  stem <- tools::file_path_sans_ext(basename(path_out))
+  files <- unzip(path_zip, list = TRUE)$Name
+  # names as latin1 for matching only (other files in the archives have
+  # names in a DOS code page, invalid as UTF-8)
+  names <- basename(iconv(files, from = "latin1", to = "UTF-8"))
+  files <- files[str_starts(names, fixed(str_c(stem, ".")))]
+  dir.create(dirname(path_out), showWarnings = FALSE, recursive = TRUE)
+  unzip(path_zip, files = files, exdir = dirname(path_out), junkpaths = TRUE)
+  if (!file.exists(path_out)) stop("Not in ", url, ": ", basename(path_out))
   path_out
 }
 
@@ -201,11 +294,31 @@ prepare_site_layer <- function(variable, definitions) {
   message(str_glue("{format(Sys.time(), '%H:%M')} preparing {variable$name}"))
   crs_reference <- definitions$crs_reference
 
-  dwd <- c(
-    temperature = "air_temperature_mean/grids_germany_multi_annual_air_temp_mean_1991_2020_17.asc.gz",
-    precipitation = "precipitation/grids_germany_multi_annual_precipitation_1991-2020_17.asc.gz",
-    water_balance = "water_balance/grids_germany_multi_annual_water_balance_1991-2020_17.asc.gz",
-    frost_days = "frost_days/grids_germany_multi_annual_frost_days_1991-2020_17.asc.gz"
+  # DWD: files below multi_annual/ and how they are combined
+  months <- \(folder, stem, m) sprintf("%s/grids_germany_multi_annual_%s_%02d.asc.gz", folder, stem, m)
+  precip <- \(m) months("precipitation", "precipitation_1991-2020", m)
+  balance <- \(m) months("water_balance", "water_balance_1991-2020", m)
+  dwd <- list(
+    temperature = months("air_temperature_mean", "air_temp_mean_1991_2020", 17),
+    growing_degree_days = months("air_temperature_mean", "air_temp_mean_1991_2020", 4:10),
+    frost_days = months("frost_days", "frost_days_1991-2020", 17),
+    hot_days = months("hot_days", "hot_days_1991-2020", 17),
+    vegetation_begin = "vegetation_begin/grids_germany_multi_annual_vegetation_begin_1992-2020.asc.gz",
+    vegetation_end = "vegetation_end/grids_germany_multi_annual_vegetation_end_1992-2020.asc.gz",
+    radiation = "radiation_global/grids_germany_multi_annual_radiation_global_1991_2020.zip",
+    precipitation = precip(17),
+    precipitation_sowing_autumn = precip(9:10),
+    precipitation_winter = precip(c(12, 1, 2)),
+    precipitation_sowing_spring = precip(3:4),
+    precipitation_growth = precip(4:7),
+    precipitation_summer = precip(6:8),
+    water_balance = balance(17),
+    water_balance_growth = balance(4:7),
+    water_balance_summer = balance(6:8)
+  )
+  bgr <- c(
+    soil_quality = "https://download.bgr.de/bgr/Boden/SQR1000/geotiff/sqr1000_250_v10.zip",
+    huek250_unit = "https://download.bgr.de/bgr/Grundwasser/huek250/shp/huek250.zip"
   )
   hengl <- c(
     slope = "dtm_slope.percent_gedi.eml_m_30m",
@@ -216,13 +329,15 @@ prepare_site_layer <- function(variable, definitions) {
     valley_bottom = "dtm_vbf_gedi.saga.gis_m_100m"
   )
   soilgrids <- c(
-    clay = "clay", sand = "sand", silt = "silt", ph = "phh2o", soc = "soc",
-    coarse_fragments = "cfvo"
+    sand = "sand", silt = "silt", clay = "clay", ph = "phh2o", soc = "soc",
+    coarse_fragments = "cfvo", bulk_density = "bdod", cec = "cec"
   )
 
   if (variable$name %in% names(dwd)) {
-    parts <- str_split_1(dwd[[variable$name]], "/")
-    prepare_dwd(parts[1], parts[2], path_out)
+    prepare_dwd(dwd[[variable$name]], path_out,
+                combine = if (variable$name == "growing_degree_days") "gdd" else "sum")
+  } else if (variable$name %in% names(bgr)) {
+    prepare_bgr_zip(bgr[[variable$name]], path_out)
   } else if (variable$name %in% names(hengl)) {
     prepare_hengl(hengl[[variable$name]], path_out)
   } else if (variable$name %in% names(soilgrids)) {
@@ -299,9 +414,10 @@ extract_site_values <- function(layer, variable, site_sample, crs_reference) {
 # all variables per point, one column each
 path_site_table <- "results/site_table.parquet"
 
-# site_values: one file per variable of site_layer_variables(variables);
-# the BUEK200 variables are derived from the BUEK250 map unit
-build_site_table <- function(site_values, variables, site_sample, buek200_tables) {
+# site_values and site_layers: one file per variable of
+# site_layer_variables(variables); the BUEK200 variables are derived from the
+# BUEK250 map unit, the attribute variables from the polygons of their key
+build_site_table <- function(site_values, site_layers, variables, site_sample, buek200_tables) {
   table <- arrow::read_parquet(site_sample)
   layer_variables <- site_layer_variables(variables)
   for (i in seq_len(nrow(layer_variables))) {
@@ -309,6 +425,7 @@ build_site_table <- function(site_values, variables, site_sample, buek200_tables
     table[[layer_variables$name[i]]] <- values$value[match(table$point, values$point)]
   }
   table <- derive_buek200(table, buek200_tables)
+  table <- derive_attributes(table, variables, site_layers)
 
   # check: share of points without a value per variable (outside a source's
   # coverage, its nodata, or a wrong CRS); many missing values point to a
@@ -327,6 +444,24 @@ build_site_table <- function(site_values, variables, site_sample, buek200_tables
 
   arrow::write_parquet(table, path_site_table)
   path_site_table
+}
+
+# attribute variables: the attribute (field) of the polygon whose key is in
+# the table; "no data" and water bodies are missing values
+derive_attributes <- function(table, variables, site_layers) {
+  layer_variables <- site_layer_variables(variables)
+  attributes <- variables |> filter(source == "attribute")
+  for (k in unique(attributes$key)) {
+    key <- layer_variables |> filter(name == k)
+    # the attribute table only, without geometries
+    polygons <- terra::vect(site_layers[match(k, layer_variables$name)], what = "attributes")
+    i <- match(normalize_key(table[[k]]), normalize_key(polygons[[key$field]]))
+    for (v in attributes$name[attributes$key == k]) {
+      value <- str_squish(polygons[[attributes$field[attributes$name == v]]])[i]
+      table[[v]] <- if_else(value %in% c("keine Angaben", "Gew\u00E4sser"), NA_character_, value)
+    }
+  }
+  table
 }
 
 # a variable's raster, with the CRS of the registry where it is set

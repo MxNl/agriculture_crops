@@ -32,13 +32,31 @@ site data differ in resolution and map scale.
   structure of the fileshare, so the files can be moved there or the
   setting pointed at the fileshare; existing files are kept, never
   overwritten:
-  - soil: SoilGrids 2.0 (250 m) clay, sand, silt, pH, organic carbon and
-    coarse fragments, depth-weighted mean of 0–30 cm (the topsoil, the
-    plough layer);
+  - soil: SoilGrids 2.0 (250 m) sand, silt, clay (coarse to fine), pH,
+    organic carbon, coarse fragments, bulk density and cation exchange
+    capacity, depth-weighted mean of 0–30 cm (the topsoil, the plough
+    layer);
+  - soil quality: Müncheberg Soil Quality Rating of the BGR (SQR1000, 250 m,
+    0–102 points), the yield potential of arable soils; rated on cropland
+    only (CORINE 2006), so points outside it have no value;
+  - hydrogeology: HÜK250 v1.0.3 (newer than the HÜK200 v3 on the
+    fileshare): the polygon of each point, and from its attributes the
+    consolidation (loose or solid rock), geochemical rock type (silicate,
+    carbonate, ...), permeability class and cavity type (pores, fissures,
+    karst) of the upper aquifer, as categorical variables;
   - climate: DWD multi-annual grids 1991–2020 (1 km; the fileshare holds
-    the normals up to 1981–2010 only): mean temperature, precipitation,
-    climatic water balance, frost days. The grids get the 7-parameter DHDN
-    datum shift (EPSG:31467 cannot be transformed without a PROJ grid file);
+    the normals up to 1981–2010 only). Besides annual values (mean
+    temperature, precipitation, climatic water balance, frost and hot days,
+    global radiation, begin and end of the vegetation period), the seasons
+    that matter for arable crops, summed from monthly grids: precipitation
+    at the sowing of winter crops (Sep–Oct) and spring crops (Mar–Apr), in
+    winter (Dec–Feb), during the main growth of cereals (Apr–Jul) and the
+    summer of maize and sugar beet (Jun–Aug), and the climatic water
+    balance of the last two. Annual sums hide the seasonal distribution: a
+    wet winter does not help a crop in a dry spring. Growing degree days
+    (Apr–Oct, base 5 °C) are approximated from the monthly mean
+    temperatures. The grids get the 7-parameter DHDN datum shift
+    (EPSG:31467 cannot be transformed without a PROJ grid file);
   - terrain derivatives of the European DTM, Hengl & Parente (2021, Zenodo
     4495449): slope, northness, eastness (30 m), topographic wetness index
     (50 m; replaces the 100 m KIT index), topographic position index and

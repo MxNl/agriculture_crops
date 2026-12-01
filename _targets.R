@@ -181,7 +181,7 @@ list(
     pattern = map(site_layer, site_variable),
     format = "file"
   ),
-  tar_target(site_table, build_site_table(site_values, site_registry, site_sample, buek200_tables), format = "file"),
+  tar_target(site_table, build_site_table(site_values, site_layer, site_registry, site_sample, buek200_tables), format = "file"),
   # check of the site layers: downsampled previews (one per variable) on a map
   tar_target(
     site_layer_preview,
