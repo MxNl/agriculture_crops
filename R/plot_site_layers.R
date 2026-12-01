@@ -8,7 +8,7 @@
 # has them), so even the 30 m layers load only ~10^5 cells.
 
 # downsampled values of one layer in the reference CRS, as x, y, value;
-# categorical layers as simplified polygons
+# polygon layers as simplified polygons (shown in one colour)
 preview_site_layer <- function(layer, variable, crs_reference, cells = 1e5) {
   target_crs <- str_c("EPSG:", crs_reference)
   if (variable$type %in% c("categorical", "key")) {
@@ -45,11 +45,9 @@ plot_site_layers <- function(previews, definitions, states) {
     base <- ggplot()
     if (!is.null(p$polygons)) {
       base <- base +
-        # classes coloured by their number, cycling through 12 colours (map
-        # units can be thousands)
-        geom_sf(aes(fill = factor(as.integer(factor(class)) %% 12)), data = p$polygons,
-                colour = NA, show.legend = FALSE) +
-        scale_fill_manual(values = scico::scico(12, palette = "batlow"))
+        # one colour: the map shows coverage and position, not the classes
+        geom_sf(data = p$polygons, fill = scico::scico(1, begin = 0.4, palette = "batlow"),
+                colour = NA)
     } else {
       base <- base +
         geom_raster(aes(x, y, fill = value), data = p$values) +
