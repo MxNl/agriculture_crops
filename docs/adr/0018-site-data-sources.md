@@ -19,15 +19,14 @@ site data differ in resolution and map scale.
   - terrain: EU-DEM v1.1, 25 m (elevation); KIT raster, 100 m (distance to
     streams);
   - soil types and groundwater: BGR soil map 1:250 000 (BÜK250) polygons
-    with the attribute database of the BÜK200 (Access, tables
-    `tblZuordnungGLE_BLE` and `tblProfile`). Each point gets the map unit
-    of its polygon (`TKLE_NR`), which leads via the legend unit (`GEN_ID`)
-    to the dominant soil (`BOF_NR` = 1): its soil type (`BODTYP`, KA5,
-    categorical), mean groundwater level (`MGW`, class mean in dm) and
-    groundwater level class (`GWS`). The two tables are exported once to
-    parquet (ODBC on Windows, mdbtools elsewhere). This replaces the
-    BÜK1000 soil units (72 associations), too coarse for field-scale
-    differences;
+    with the attribute database of the BÜK200 (Access; its tables
+    `tblZuordnungGLE_BLE` and `tblProfile` exported as Excel files next to
+    it). Each point gets the map unit of its polygon (`TKLE_NR`), which
+    leads via the legend unit (`GEN_ID`) to the dominant soil (`BOF_NR` =
+    1): its soil type (`BODTYP`, KA5, categorical), mean groundwater level
+    (`MGW`, class mean in dm) and groundwater level class (`GWS`). The two
+    tables are converted once to parquet. This replaces the BÜK1000 soil
+    units (72 associations), too coarse for field-scale differences;
   - hydrology: BGR groundwater recharge and seepage rate (1 km / 250 m).
 - Download what is missing or newer into `site_data_root`, in the folder
   structure of the fileshare, so the files can be moved there or the

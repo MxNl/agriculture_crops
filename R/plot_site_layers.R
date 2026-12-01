@@ -45,8 +45,11 @@ plot_site_layers <- function(previews, definitions, states) {
     base <- ggplot()
     if (!is.null(p$polygons)) {
       base <- base +
-        geom_sf(aes(fill = factor(class)), data = p$polygons, colour = NA, show.legend = FALSE) +
-        scale_fill_manual(values = rep(scico::scico(12, palette = "batlow"), length.out = 100))
+        # classes coloured by their number, cycling through 12 colours (map
+        # units can be thousands)
+        geom_sf(aes(fill = factor(as.integer(factor(class)) %% 12)), data = p$polygons,
+                colour = NA, show.legend = FALSE) +
+        scale_fill_manual(values = scico::scico(12, palette = "batlow"))
     } else {
       base <- base +
         geom_raster(aes(x, y, fill = value), data = p$values) +

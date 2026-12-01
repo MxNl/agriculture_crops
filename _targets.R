@@ -167,8 +167,8 @@ list(
   tar_target(site_registry, site_variables()),
   # the variables read from a layer; the BUEK200 ones are derived (R/buek200.R)
   tar_target(site_variable, site_layer_variables(site_registry)),
-  tar_target(buek200_accdb, buek200_file(settings_site_data), format = "file"),
-  tar_target(buek200_tables, export_buek200_tables(buek200_accdb), format = "file"),
+  tar_target(buek200_xlsx, buek200_files(settings_site_data), format = "file"),
+  tar_target(buek200_tables, export_buek200_tables(buek200_xlsx), format = "file"),
   tar_target(
     site_layer,
     get_site_layer(site_variable, settings_site_data),

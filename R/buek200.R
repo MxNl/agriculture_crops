@@ -5,8 +5,9 @@
 #         -> tblZuordnungGLE_BLE (TKLE_NR -> GEN_ID)
 #         -> tblProfile (GEN_ID; the dominant soil, BOF_NR = 1)
 #
-# The two tables of the Access database on the fileshare are exported once
-# to parquet (target buek200_tables); everything else is a table lookup.
+# The two tables (Excel exports of the Access database on the fileshare) are
+# converted once to parquet (target buek200_tables); everything else is a
+# table lookup.
 #
 # Derived site variables (registry source "buek200"):
 # - soil_type: main soil type (BODTYP, KA5 code, e.g. BB, LL, GG)
@@ -15,58 +16,44 @@
 # - groundwater_class: groundwater level class GWS ("none" where the
 #   dominant soil has none)
 
-path_buek200_accdb <- "soil_type/germany/time_invariant/shape/buek200/BUEK200DE_Sachdaten_V0.6.accdb"
+# the two tables, exported from the Access database
+# BUEK200DE_Sachdaten_V0.6.accdb as Excel files next to it on the fileshare
+dir_buek200 <- "soil_type/germany/time_invariant/shape/buek200"
 buek200_table_names <- c(units = "tblZuordnungGLE_BLE", profiles = "tblProfile")
 
-# the Access database on the fileshare (target buek200_file)
-buek200_file <- function(definitions) {
-  path <- file.path(definitions$fileshare_root, path_buek200_accdb)
-  if (!file.exists(path)) stop("Not on the fileshare: ", path)
-  path
+# the Excel files on the fileshare (target buek200_xlsx)
+buek200_files <- function(definitions) {
+  paths <- file.path(definitions$fileshare_root, dir_buek200,
+                     str_c(buek200_table_names, ".xlsx"))
+  missing <- paths[!file.exists(paths)]
+  if (length(missing) > 0) stop("Not on the fileshare: ", str_flatten_comma(missing))
+  paths
+}
+
+# keys as text: numbers without decimals or exponent ("13", not "13.0" or
+# "1e+05"), so the same key matches from Excel, the shapefile and parquet
+normalize_key <- function(x) {
+  x <- str_trim(as.character(x))
+  n <- suppressWarnings(as.numeric(x))
+  if_else(!is.na(n), format(n, scientific = FALSE, trim = TRUE, drop0trailing = TRUE), x)
 }
 
 # the two tables as parquet in cache/site/buek200 (all columns as text,
-# names in upper case); returns the paths, named units and profiles.
-# Windows: ODBC with the Microsoft Access Driver (Microsoft Access Database
-# Engine, 64 bit like R) and the packages DBI and odbc; elsewhere mdb-export
-# of mdbtools
-export_buek200_tables <- function(path_accdb) {
+# names in upper case, keys normalized); reading Excel is slow, so once
+export_buek200_tables <- function(paths_xlsx) {
   dir_out <- "cache/site/buek200"
   dir.create(dir_out, showWarnings = FALSE, recursive = TRUE)
-  paths <- file.path(dir_out, str_c(buek200_table_names, ".parquet")) |>
-    set_names(names(buek200_table_names))
-
-  if (.Platform$OS.type == "windows") {
-    con <- DBI::dbConnect(
-      odbc::odbc(),
-      .connection_string = str_c(
-        "Driver={Microsoft Access Driver (*.mdb, *.accdb)};Dbq=",
-        normalizePath(path_accdb), ";"
-      )
-    )
-    on.exit(DBI::dbDisconnect(con))
-    read_table <- \(name) DBI::dbReadTable(con, name)
-  } else {
-    read_table <- \(name) {
-      lines <- system2("mdb-export", c(shQuote(path_accdb), name), stdout = TRUE)
-      read_csv(I(lines), col_types = cols(.default = col_character()))
-    }
-  }
-
-  walk2(buek200_table_names, paths, \(name, path) {
-    read_table(name) |>
-      as_tibble() |>
+  map_chr(paths_xlsx, \(path) {
+    path_out <- file.path(dir_out, str_replace(basename(path), "\\.xlsx$", ".parquet"))
+    readxl::read_excel(path, col_types = "text") |>
       rename_with(str_to_upper) |>
-      mutate(across(everything(), \(x) {
-        x <- as.character(x)
-        # text that is not UTF-8 comes in the Windows code page
-        bad <- !is.na(x) & !validUTF8(x)
-        x[bad] <- iconv(x[bad], "windows-1252", "UTF-8")
-        str_squish(x)
-      })) |>
-      arrow::write_parquet(path)
+      mutate(
+        across(everything(), str_squish),
+        across(any_of(c("TKLE_NR", "GEN_ID", "BOF_NR")), normalize_key)
+      ) |>
+      arrow::write_parquet(path_out)
+    path_out
   })
-  paths
 }
 
 # the parquet file of a table ("units" or "profiles") among the paths of
@@ -115,7 +102,7 @@ buek200_units <- function(buek200_tables) {
 # the BUEK200 variables added to the site table from its column buek250_unit
 derive_buek200 <- function(table, buek200_tables) {
   units <- buek200_units(buek200_tables)
-  i <- match(table$buek250_unit, units$TKLE_NR)
+  i <- match(normalize_key(table$buek250_unit), units$TKLE_NR)
   # points in a map unit without an entry in the database
   no_entry <- !is.na(table$buek250_unit) & is.na(i)
   if (any(no_entry)) {
