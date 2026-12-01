@@ -224,6 +224,17 @@ list(
     plot_site_residuals(site_residuals, definitions, legend_file, states),
     format = "file"
   ),
+  # crop share against its most distinctive site property (R/site_bivariate.R)
+  tar_target(
+    site_bivariate,
+    compute_site_bivariate(site_table, site_importance, settings_site_overview, legend_file, states),
+    format = "file"
+  ),
+  tar_target(
+    plots_site_bivariate,
+    plot_site_bivariate(site_bivariate, site_registry, definitions, legend_file, states),
+    format = "file"
+  ),
   tar_target(
     plots_site_overview,
     plot_site_overview(site_importance, site_profiles, site_regions, site_registry,

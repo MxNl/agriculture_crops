@@ -26,6 +26,13 @@ site_hexagons <- function(states, km2) {
     st_filter(st_union(states))
 }
 
+# the hexagon of each point of a table (columns x, y in the CRS of states)
+point_hexagons <- function(table, states, km2) {
+  hexagons <- site_hexagons(states, km2)
+  points <- st_as_sf(table[, c("x", "y")], coords = c("x", "y"), crs = st_crs(states))
+  st_join(points, hexagons, join = st_intersects)$hex
+}
+
 compute_site_residuals <- function(site_table, site_importance, definitions, legend_file,
                                    states) {
   use_context(definitions, legend_file, states)
@@ -48,11 +55,7 @@ compute_site_residuals <- function(site_table, site_importance, definitions, leg
     definitions$site_map_crops, length(crop_area)
   ))]
 
-  # hexagon of each arable point
-  hexagons <- site_hexagons(states, definitions$site_residual_hex_km2)
-  points <- st_as_sf(table[arable, c("x", "y")], coords = c("x", "y"),
-                     crs = st_crs(states))
-  hex <- st_join(points, hexagons, join = st_intersects)$hex
+  hex <- point_hexagons(table[arable, ], states, definitions$site_residual_hex_km2)
 
   residuals <- map(crops, \(v) {
     w <- weights$crops[[v]][arable]

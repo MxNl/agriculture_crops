@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-01
-- Code: `R/site_overview.R`, `R/plot_site_overview.R`, `R/site_residuals.R`
+- Code: `R/site_overview.R`, `R/plot_site_overview.R`, `R/site_residuals.R`, `R/site_bivariate.R`
 
 ## Context
 
@@ -49,6 +49,12 @@ days). The findings also need maps.
   Where a crop is grown much more than its sites suggest, other drivers
   (processing plants, biogas, farm structure) are likely; this leads to the
   non-site drivers and the models.
+
+- Bivariate maps (`plots/site_bivariate.png`): per crop its rank-1 numeric
+  property, oriented to the direction the crop prefers, and the crop
+  share, per hexagon in thirds of the arable land, in a 3 × 3 colour scheme
+  (Stevens): crop and preferred site coincide, crop without preferred site
+  (other drivers), preferred site without the crop.
 
 ## Consequences
 
