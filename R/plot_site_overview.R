@@ -74,7 +74,7 @@ plot_site_overview <- function(site_importance, site_profiles, site_regions, var
         str_c(short, if_else(direction > 0, " \u2191", " \u2193")),
         str_c(short, ": ", class_label(variable, top_class))
       ),
-      label = str_c(label, "\n", scales::label_number(accuracy = 0.01)(importance))
+      label = str_c(label, "\n", scales::label_percent(accuracy = 1)(importance))
     )
 
   plot_rank <- ranked |>
@@ -89,8 +89,9 @@ plot_site_overview <- function(site_importance, site_profiles, site_regions, var
       title = "Which site properties set the crops apart?",
       subtitle = str_glue(
         "Per crop the {n_rank} site properties whose distribution differs most from all ",
-        "arable land, ranked (number: Hellinger distance, 0 = same as all arable land, ",
-        "1 = no overlap; darker = larger). \u2191/\u2193: grown at higher/lower values; ",
+        "arable land, ranked. Number: share of the crop's area that would have to move ",
+        "to other classes of the property to be distributed like all arable land ",
+        "(darker = larger). \u2191/\u2193: grown at higher/lower values; ",
         "categories: the most over-represented class. Of properties correlated by ",
         "|r| \u2265 {definitions$site_redundancy_r}, only the most distinctive is ranked. ",
         "{sample_text}."

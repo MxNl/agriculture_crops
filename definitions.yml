@@ -163,6 +163,11 @@ site_sample_seed: 2026
 site_redundancy_r: 0.8
 site_rank_n: 8
 site_regions_k: 8
+# residual maps: number of fine site types (k-means) for the expected crop
+# share, hexagon area (km2), number of crops mapped (the largest by area)
+site_types_k: 100
+site_residual_hex_km2: 100
+site_map_crops: 8
 
 # number of R processes the pipeline runs independent steps in (targets with
 # the package crew); 1 = one step after another. Each worker needs memory for

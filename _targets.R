@@ -193,7 +193,8 @@ list(
   # descriptive profiles of the crops (R/site_profiles.R, R/plot_site_profiles.R)
   tar_target(category_labels, site_category_labels(buek200_tables)),
   tar_target(settings_site_overview, pick_settings(definitions, c(
-    "years", "site_sample_n", "site_sample_seed", "site_redundancy_r", "site_regions_k"
+    "years", "site_sample_n", "site_sample_seed", "site_redundancy_r", "site_regions_k",
+    "site_types_k", "site_residual_hex_km2", "site_map_crops"
   ))),
   tar_target(
     site_profiles,
@@ -210,6 +211,17 @@ list(
   tar_target(
     site_regions,
     compute_site_regions(site_table, site_importance, site_registry, settings_site_overview, legend_file),
+    format = "file"
+  ),
+  # crop shares compared with what the sites suggest (R/site_residuals.R)
+  tar_target(
+    site_residuals,
+    compute_site_residuals(site_table, site_importance, settings_site_overview, legend_file, states),
+    format = "file"
+  ),
+  tar_target(
+    plots_site_residuals,
+    plot_site_residuals(site_residuals, definitions, legend_file, states),
     format = "file"
   ),
   tar_target(

@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-01
-- Code: `R/site_overview.R`, `R/plot_site_overview.R`
+- Code: `R/site_overview.R`, `R/plot_site_overview.R`, `R/site_residuals.R`
 
 ## Context
 
@@ -14,12 +14,17 @@ days). The findings also need maps.
 
 ## Decision
 
-- Importance of a property for a crop: the Hellinger distance between its
-  distribution where the crop grows and on all arable land (weights as in
-  ADR 19), numeric properties in the ten decile classes, categorical ones in
-  their classes (< 0.5 % of the arable land as one class). 0 = same
-  distribution, 1 = no overlap; one scale for numeric and categorical
-  properties, and sensitive to any difference, not only of the median.
+- Importance of a property for a crop: the total variation distance
+  between its distribution where the crop grows and on all arable land
+  (weights as in ADR 19): half the sum of |crop share − arable share| over
+  the classes, the share of the crop's area that would have to move to be
+  distributed like all arable land. Numeric properties in the ten decile
+  classes, categorical ones in their classes (< 0.5 % of the arable land as
+  one class); one scale for both, sensitive to any difference, not only of
+  the median. As each crop is part of the arable land the distance stays
+  well below 1; its size reads as a share. (A first version used the
+  Hellinger distance, which ranks almost the same but has no plain
+  meaning.)
 - Redundancy: numeric properties correlated by |Spearman r| ≥
   `site_redundancy_r` (0.8) form a group (complete linkage); per crop only
   the most distinctive property of a group is ranked.
@@ -35,14 +40,28 @@ days). The findings also need maps.
   a map of the most frequent region per 2 km cell, the regions' mean scores
   and the selection ratio of each crop per region.
 
+- Residual maps (`plots/site_residuals.png`): fine site types (k-means,
+  `site_types_k`, 100) on the same scores; the expected crop years of a
+  point are its arable years times the crop's share in its site type over
+  all of Germany. Per hexagon (`site_residual_hex_km2`, 100 km²) observed /
+  expected crop share for the `site_map_crops` (8) largest crops, and per
+  crop the weighted R² of the hexagon shares explained by the site types.
+  Where a crop is grown much more than its sites suggest, other drivers
+  (processing plants, biogas, farm structure) are likely; this leads to the
+  non-site drivers and the models.
+
 ## Consequences
 
 - The ranking is descriptive: an important property may stand in for a
   correlated one in another group, or for a regional factor (see ADR 19).
   Model-based importance (step 4) can replace the score in the same chart.
-- The Hellinger distance grows somewhat with the number of classes, so
+- The distance grows somewhat with the number of classes, so
   categorical properties with many classes may rank slightly higher than
   numeric ones with ten.
+- The expected shares use only the site properties in the scores; a
+  residual may also come from a site property not included (e.g. tile
+  drainage). With many site types each type has fewer points, and its crop
+  shares become noisier; 100 types keep about 10,000 points each.
 - Site regions depend on the chosen properties and k; they are a summary
   of the site conditions, not an official classification (compare the
   soil-climate regions of the JKI, Roßberg et al. 2007).

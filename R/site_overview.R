@@ -2,9 +2,13 @@
 # distinguish each crop most, and site regions of the arable land
 # (targets site_importance, site_regions; plots in R/plot_site_overview.R).
 #
-# Importance: the Hellinger distance between the distribution of a property
-# where a crop grows and on all arable land (weights as in the profiles):
-# 0 = the same distribution, 1 = no overlap. Numeric properties are compared
+# Importance: the total variation distance between the distribution of a
+# property where a crop grows and on all arable land (weights as in the
+# profiles): half the sum of |crop share - arable share| over the classes,
+# i.e. the share of the crop's area that would have to move to other classes
+# to be distributed like all arable land (0 = the same distribution). As
+# each crop is part of the arable land, the distance stays well below 1; it
+# ranks the properties, its size reads as a share. Numeric properties are compared
 # in the ten decile classes of all arable land, categorical ones in their
 # classes (classes with < 0.5 % of the arable land as one "other" class), so
 # both are on one scale. Direction: whether the crop's median is higher
@@ -26,8 +30,8 @@
 # - results/site_region_profiles.parquet: region x property, mean score
 # - results/site_region_crops.parquet: region x crop, selection ratio
 
-# Hellinger distance of two distributions given as shares
-hellinger <- function(p, q) sqrt(max(0, 1 - sum(sqrt(p * q), na.rm = TRUE)))
+# total variation distance of two distributions given as shares
+variation_distance <- function(p, q) sum(abs(p - q), na.rm = TRUE) / 2
 
 # shares of the weights per class (NA classes left out)
 class_shares <- function(w, class, levels) {
@@ -120,7 +124,7 @@ compute_site_importance <- function(site_table, variables, definitions, legend_f
       }
       tibble(
         value = as.integer(v), variable = var,
-        importance = hellinger(p_crop, p_base), direction = direction,
+        importance = variation_distance(p_crop, p_base), direction = direction,
         top_class = top_class, weight = sum(w)
       )
     }) |>
@@ -156,6 +160,23 @@ rank_site_properties <- function(importance, groups, n) {
     filter(rank <= n)
 }
 
+# the site scores of the points: the numeric group representatives with
+# values at >= 90 % of the points, as normal scores of their ranks (a point
+# without a value gets the median score 0)
+site_scores <- function(table, groups) {
+  reps <- groups |>
+    filter(variable == representative, str_starts(group, "g")) |>
+    pull(variable)
+  reps <- reps[map_lgl(reps, \(n) mean(!is.na(table[[n]])) >= 0.9)]
+  map(reps, \(n) {
+    x <- table[[n]]
+    z <- qnorm((rank(x, na.last = "keep") - 0.5) / sum(!is.na(x)))
+    replace_na(z, 0)
+  }) |>
+    set_names(reps) |>
+    as_tibble()
+}
+
 # site regions: k-means of the points on the group representatives
 compute_site_regions <- function(site_table, site_importance, variables, definitions,
                                  legend_file) {
@@ -164,19 +185,7 @@ compute_site_regions <- function(site_table, site_importance, variables, definit
   groups <- arrow::read_parquet(site_importance[2])
   weights <- site_weights(table)
 
-  # numeric representatives with values at >= 90 % of the points (a point
-  # without a value gets the median score 0)
-  reps <- groups |>
-    filter(variable == representative, str_starts(group, "g")) |>
-    pull(variable)
-  reps <- reps[map_lgl(reps, \(n) mean(!is.na(table[[n]])) >= 0.9)]
-  scores <- map(reps, \(n) {
-    x <- table[[n]]
-    z <- qnorm((rank(x, na.last = "keep") - 0.5) / sum(!is.na(x)))
-    replace_na(z, 0)
-  }) |>
-    set_names(reps) |>
-    as_tibble()
+  scores <- site_scores(table, groups)
 
   # only arable points (weight > 0); k-means with several starts
   arable <- weights$base > 0
