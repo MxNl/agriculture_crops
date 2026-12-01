@@ -164,7 +164,11 @@ list(
   tar_target(site_sample_check, check_site_sample(site_sample, pixel_counts, definitions, legend_file)),
   # site variables (R/site_data.R): one branch per variable
   tar_target(settings_site_data, pick_settings(definitions, c("crs_reference", "fileshare_root", "site_data_root"))),
-  tar_target(site_variable, site_variables()),
+  tar_target(site_registry, site_variables()),
+  # the variables read from a layer; the BUEK200 ones are derived (R/buek200.R)
+  tar_target(site_variable, site_layer_variables(site_registry)),
+  tar_target(buek200_accdb, buek200_file(settings_site_data), format = "file"),
+  tar_target(buek200_tables, export_buek200_tables(buek200_accdb), format = "file"),
   tar_target(
     site_layer,
     get_site_layer(site_variable, settings_site_data),
@@ -177,7 +181,7 @@ list(
     pattern = map(site_layer, site_variable),
     format = "file"
   ),
-  tar_target(site_table, build_site_table(site_values, site_variable, site_sample), format = "file"),
+  tar_target(site_table, build_site_table(site_values, site_registry, site_sample, buek200_tables), format = "file"),
   # check of the site layers: downsampled previews (one per variable) on a map
   tar_target(
     site_layer_preview,
@@ -187,15 +191,15 @@ list(
   ),
   tar_target(plots_site_layers, plot_site_layers(site_layer_preview, definitions, states), format = "file"),
   # descriptive profiles of the crops (R/site_profiles.R, R/plot_site_profiles.R)
-  tar_target(soil_legend, soil_unit_legend(site_variable, settings_site_data)),
+  tar_target(category_labels, site_category_labels(buek200_tables)),
   tar_target(
     site_profiles,
-    compute_site_profiles(site_table, site_variable, settings_site_sample, legend_file),
+    compute_site_profiles(site_table, site_registry, settings_site_sample, legend_file),
     format = "file"
   ),
   tar_target(
     plots_site_profiles,
-    plot_site_profiles(site_profiles, site_variable, soil_legend, definitions, legend_file),
+    plot_site_profiles(site_profiles, site_registry, category_labels, definitions, legend_file),
     format = "file"
   ),
 

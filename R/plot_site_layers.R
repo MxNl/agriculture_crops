@@ -11,7 +11,7 @@
 # categorical layers as simplified polygons
 preview_site_layer <- function(layer, variable, crs_reference, cells = 1e5) {
   target_crs <- str_c("EPSG:", crs_reference)
-  if (variable$type == "categorical") {
+  if (variable$type %in% c("categorical", "key")) {
     polygons <- st_read(layer, quiet = TRUE) |>
       select(class = all_of(variable$field)) |>
       st_transform(target_crs) |>

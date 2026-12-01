@@ -5,19 +5,20 @@
 #   crop's median from the median of all arable land
 # - plots/site_profiles_deciles_<group>.png: per variable the selection ratio
 #   of each crop in the ten classes of the variable on all arable land
-# - plots/site_profiles_soil_units.png: selection ratio per soil unit
+# - plots/site_profiles_<variable>.png: per categorical variable (soil type,
+#   groundwater class) the selection ratio per class
 
-plot_site_profiles <- function(site_profiles, variables, soil_legend, definitions,
+plot_site_profiles <- function(site_profiles, variables, category_labels, definitions,
                                legend_file) {
   use_context(definitions, legend_file)
   start_plot_log()
 
   profiles <- arrow::read_parquet(site_profiles[1])
   deciles <- arrow::read_parquet(site_profiles[2])
-  soil_units <- arrow::read_parquet(site_profiles[3])
+  categories <- arrow::read_parquet(site_profiles[3])
 
   caption_site <- str_c(
-    "Data: DLR CropTypes V02 (Asam et al. 2022; Gessner et al. 2025), BGR, ",
+    "Data: DLR CropTypes V02 (Asam et al. 2022; Gessner et al. 2025), BGR (incl. B\u00DCK200/250), ",
     "SoilGrids 2.0 (ISRIC), DWD, Hengl & Parente (2021), KIT."
   )
   sample_text <- str_glue(
@@ -43,7 +44,8 @@ plot_site_profiles <- function(site_profiles, variables, soil_legend, definition
   )
   group_levels <- c("soil", "terrain", "climate", "hydrology")
   variable_info <- variables |>
-    filter(type == "numeric") |>
+    # numeric variables with a profile (sparse ones are left out)
+    filter(type == "numeric", name %in% profiles$variable) |>
     mutate(group = factor(group, levels = group_levels))
 
   # ratio scale: log2, symmetric (0.5 and 2 equally far from 1)
@@ -154,50 +156,53 @@ plot_site_profiles <- function(site_profiles, variables, soil_legend, definition
     )
   }
 
-  # 3. soil units ---------------------------------------------------------------------
-  units <- soil_units |>
-    add_crop() |>
-    # crops largest first from the left
-    mutate(crop_label = fct_rev(crop_label)) |>
-    left_join(soil_legend, by = c("unit" = "value")) |>
-    # water bodies are no soil unit
-    filter(!str_detect(label, "^Gew\u00E4sser")) |>
-    mutate(unit_label = str_c(unit, " ", str_trunc(label, 70)))
-  unit_order <- units |>
-    distinct(unit_label, base_share) |>
-    arrange(base_share) |>
-    pull(unit_label)
+  # 3. categorical variables, one plot each --------------------------------------------
+  for (var in unique(categories$variable)) {
+    info <- variables |> filter(name == var)
+    d <- categories |>
+      filter(variable == var) |>
+      add_crop() |>
+      # crops largest first from the left
+      mutate(crop_label = fct_rev(crop_label)) |>
+      left_join(category_labels |> filter(variable == var) |> select(class, label),
+                by = "class") |>
+      mutate(class_label = str_trunc(coalesce(label, class), 60))
+    class_order <- d |>
+      distinct(class_label, base_share) |>
+      arrange(base_share) |>
+      pull(class_label)
 
-  plot_units <- units |>
-    mutate(unit_label = factor(unit_label, levels = unit_order)) |>
-    ggplot(aes(crop_label, unit_label, fill = ratio)) +
-    geom_tile(colour = "white", linewidth = 0.4) +
-    scale_ratio(name = "Selection ratio\n(1 = as on all arable land)") +
-    scale_x_discrete(position = "top") +
-    labs(
-      title = "On which soils are the crops grown?",
-      subtitle = str_glue(
-        "Soil units of the BGR soil map 1:1 000 000 (B\u00DCK1000) with ",
-        "\u2265 0.5% of the arable land, largest at the top; colour: how often ",
-        "a crop is grown on a unit compared with all arable land. {sample_text}."
-      ),
-      caption = caption_site,
-      x = NULL,
-      y = NULL
-    ) +
-    theme_charts() +
-    theme(
-      panel.grid = element_blank(),
-      axis.text.x.top = marquee::element_marquee(
-        angle = 90, hjust = 0, style = marquee::classic_style(margin = marquee::trbl(0))
-      ),
-      axis.text.y = element_text(size = rel(0.75)),
-      legend.position = "bottom",
-      legend.key.width = unit(2.5, "cm"),
-      legend.title.position = "top"
-    )
-  save_plot("plots/site_profiles_soil_units.png", plot_units, width = 16,
-            height = 4 + 0.32 * length(unit_order), dpi = 300, bg = "white")
+    plot_classes <- d |>
+      mutate(class_label = factor(class_label, levels = class_order)) |>
+      ggplot(aes(crop_label, class_label, fill = ratio)) +
+      geom_tile(colour = "white", linewidth = 0.4) +
+      scale_ratio(name = "Selection ratio\n(1 = as on all arable land)") +
+      scale_x_discrete(position = "top") +
+      labs(
+        title = str_glue("Where are the crops grown? {info$label}"),
+        subtitle = str_glue(
+          "Classes with \u2265 0.5% of the arable land, largest at the top; ",
+          "colour: how often a crop is grown in a class compared with all ",
+          "arable land. {sample_text}."
+        ),
+        caption = caption_site,
+        x = NULL,
+        y = NULL
+      ) +
+      theme_charts() +
+      theme(
+        panel.grid = element_blank(),
+        axis.text.x.top = marquee::element_marquee(
+          angle = 90, hjust = 0, style = marquee::classic_style(margin = marquee::trbl(0))
+        ),
+        axis.text.y = element_text(size = rel(0.75)),
+        legend.position = "bottom",
+        legend.key.width = unit(2.5, "cm"),
+        legend.title.position = "top"
+      )
+    save_plot(str_glue("plots/site_profiles_{var}.png"), plot_classes, width = 16,
+              height = 4 + 0.32 * length(class_order), dpi = 300, bg = "white")
+  }
 
   logged_plots()
 }

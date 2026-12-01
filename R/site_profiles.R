@@ -12,10 +12,11 @@
 # - selection ratio per decile: the baseline is split into ten classes of
 #   equal weight per variable; ratio = share of the crop's weight in a class /
 #   share of the baseline (0.1); 1 = as often as on average, 2 = twice
-# - soil units (BUEK1000): selection ratio per unit
+# - categorical variables (soil type, groundwater class): selection ratio
+#   per class
 #
 # - results/site_profiles.parquet, results/site_deciles.parquet,
-#   results/site_soil_units.parquet
+#   results/site_categories.parquet
 
 # weighted quantiles: the smallest value whose cumulative weight reaches p.
 # quantile_function(x) sorts x once and returns a function of the weights,
@@ -99,17 +100,22 @@ compute_site_profiles <- function(site_table, variables, definitions, legend_fil
     }
   }
 
-  # soil units: selection ratio per unit with >= 0.5 % of the arable land
-  unit <- table$soil_unit
-  unit_base <- tapply(base_w, unit, sum) / sum(base_w[!is.na(unit)])
-  soil_units <- map(names(crop_w), \(v) {
-    w <- crop_w[[v]]
-    share <- tapply(w, unit, sum) / sum(w[!is.na(unit)])
-    tibble(
-      value = as.integer(v), unit = as.integer(names(unit_base)),
-      base_share = as.numeric(unit_base),
-      ratio = as.numeric(share[names(unit_base)] / unit_base)
-    )
+  # categorical variables: selection ratio per class with >= 0.5 % of the
+  # arable land
+  categorical <- variables |> filter(type == "categorical", name %in% names(table))
+  categories <- map(categorical$name, \(var) {
+    x <- table[[var]]
+    x_base <- tapply(base_w, x, sum) / sum(base_w[!is.na(x)])
+    map(names(crop_w), \(v) {
+      w <- crop_w[[v]]
+      share <- tapply(w, x, sum) / sum(w[!is.na(x)])
+      tibble(
+        value = as.integer(v), variable = var, class = names(x_base),
+        base_share = as.numeric(x_base),
+        ratio = as.numeric(share[names(x_base)] / x_base)
+      )
+    }) |>
+      list_rbind()
   }) |>
     list_rbind() |>
     filter(base_share >= 0.005)
@@ -117,10 +123,10 @@ compute_site_profiles <- function(site_table, variables, definitions, legend_fil
   dir.create("results", showWarnings = FALSE)
   paths <- c(
     "results/site_profiles.parquet", "results/site_deciles.parquet",
-    "results/site_soil_units.parquet"
+    "results/site_categories.parquet"
   )
   arrow::write_parquet(list_rbind(profiles), paths[1])
   arrow::write_parquet(list_rbind(deciles), paths[2])
-  arrow::write_parquet(soil_units, paths[3])
+  arrow::write_parquet(categories, paths[3])
   paths
 }

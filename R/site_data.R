@@ -76,19 +76,34 @@ site_variables <- function() {
     "groundwater_recharge/germany/nearly_time_invariant/raster/bgr/data/GWN1000__3034_v1_raster1.tif", 1,
     "seepage", "hydrology", "Seepage rate (mm/year)", "share",
     "seepage_rate/germany/nearly_time_invariant/raster/bgr/data/swr1000_250.tif", 1,
-    # soil units of the BGR soil map 1:1 000 000 (fileshare): 72 associations
-    # of soil types and parent material, one legend for all of Germany
-    "soil_unit", "soil", "Soil unit (B\u00DCK1000)", "share",
-    "soil_type/germany/time_invariant/shape/buek1000de_v21/data/buek1000de_v21.shp", 1
+    # map units of the BGR soil map 1:250 000 (fileshare): the key TKLE_NR of
+    # the polygon of a point, for the attributes of the BUEK200 database
+    "buek250_unit", "soil", "Map unit (B\u00DCK250)", "share",
+    "soil_type/germany/time_invariant/shape/buek250/data/buek250_mg_utm_v55.shp", 1,
+    # derived from the BUEK200 database via buek250_unit (derive_buek200()):
+    # attributes of the dominant soil (Leitboden) of the map unit
+    "soil_type", "soil", "Soil type (B\u00DCK200, dominant soil)", "buek200", NA, 1,
+    "groundwater_level", "hydrology", "Mean groundwater level (dm below surface)", "buek200", NA, 1,
+    "groundwater_class", "hydrology", "Groundwater level class (B\u00DCK200)", "buek200", NA, 1
   ) |>
     mutate(
       # northness and eastness are stored as 0-200 for -1 to 1
       offset = if_else(name %in% c("northness", "eastness"), -1, 0),
-      type = if_else(name == "soil_unit", "categorical", "numeric"),
-      field = if_else(name == "soil_unit", "LBA", NA_character_),
+      # key: a polygon attribute that is not analysed itself, only joined
+      type = case_when(
+        name == "buek250_unit" ~ "key",
+        name %in% c("soil_type", "groundwater_class") ~ "categorical",
+        .default = "numeric"
+      ),
+      field = if_else(name == "buek250_unit", "TKLE_NR", NA_character_),
       # CRS of layers whose file has none or a wrong one
       crs = if_else(name == "recharge", "EPSG:3034", NA_character_)
     )
+}
+
+# the variables read from a layer (all but the derived ones)
+site_layer_variables <- function(variables) {
+  variables |> filter(source != "buek200")
 }
 
 # full path of a variable's raster
@@ -254,10 +269,12 @@ extract_site_values <- function(layer, variable, site_sample, crs_reference) {
   points <- arrow::read_parquet(site_sample, col_select = c(point, x, y))
   dir.create("results/site_values", showWarnings = FALSE, recursive = TRUE)
 
-  # categorical: the class of the polygon a point lies in (one spatial join
-  # with a spatial index)
-  if (variable$type == "categorical") {
-    polygons <- st_read(layer, quiet = TRUE) |> select(class = all_of(variable$field))
+  # categorical or key: the attribute of the polygon a point lies in (one
+  # spatial join with a spatial index), as text
+  if (variable$type %in% c("categorical", "key")) {
+    polygons <- st_read(layer, quiet = TRUE) |>
+      select(class = all_of(variable$field)) |>
+      mutate(class = str_trim(as.character(class)))
     xy <- st_as_sf(points, coords = c("x", "y"), crs = crs_reference) |>
       st_transform(st_crs(polygons))
     joined <- st_join(xy, polygons, join = st_intersects, left = TRUE) |>
@@ -282,17 +299,24 @@ extract_site_values <- function(layer, variable, site_sample, crs_reference) {
 # all variables per point, one column each
 path_site_table <- "results/site_table.parquet"
 
-build_site_table <- function(site_values, variables, site_sample) {
+# site_values: one file per variable of site_layer_variables(variables);
+# the BUEK200 variables are derived from the BUEK250 map unit
+build_site_table <- function(site_values, variables, site_sample, buek200_tables) {
   table <- arrow::read_parquet(site_sample)
-  for (i in seq_len(nrow(variables))) {
+  layer_variables <- site_layer_variables(variables)
+  for (i in seq_len(nrow(layer_variables))) {
     values <- arrow::read_parquet(site_values[i])
-    table[[variables$name[i]]] <- values$value[match(table$point, values$point)]
+    table[[layer_variables$name[i]]] <- values$value[match(table$point, values$point)]
   }
+  table <- derive_buek200(table, buek200_tables)
 
   # check: share of points without a value per variable (outside a source's
   # coverage, its nodata, or a wrong CRS); many missing values point to a
   # problem of the source
   missing <- map_dbl(variables$name, \(n) mean(is.na(table[[n]]))) |> set_names(variables$name)
+  message("Site variables, share of points without a value:\n",
+          str_flatten(str_c("  ", names(missing), ": ",
+                            scales::label_percent(accuracy = 0.1)(missing)), "\n"))
   if (any(missing > 0.05)) {
     warning(
       "Site variables without values at > 5% of the points: ",
@@ -303,15 +327,6 @@ build_site_table <- function(site_values, variables, site_sample) {
 
   arrow::write_parquet(table, path_site_table)
   path_site_table
-}
-
-# legend of the soil units (BUEK1000): number and short legend
-soil_unit_legend <- function(variables, definitions) {
-  layer <- site_layer_path(filter(variables, name == "soil_unit"), definitions)
-  st_read(layer, quiet = TRUE) |>
-    st_drop_geometry() |>
-    distinct(value = LBA, label = Legende) |>
-    arrange(value)
 }
 
 # a variable's raster, with the CRS of the registry where it is set

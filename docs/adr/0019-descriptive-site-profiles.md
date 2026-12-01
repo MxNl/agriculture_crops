@@ -23,8 +23,11 @@ arable crops are grown at all (preference relative to availability).
   weight on the baseline; ratio = the crop's share in a class / the
   baseline's share (0.1). 1 = as often as on all arable land, 2 = twice;
   shown on a log scale (½ and 2 equally far from 1).
-- Soil units (BÜK1000): the same selection ratio per unit, for units with
-  ≥ 0.5 % of the arable land; water bodies excluded.
+- Categorical variables (soil type and groundwater level class of the
+  BÜK200): the same selection ratio per class, for classes with ≥ 0.5 % of
+  the arable land. Numeric variables with values at < 50 % of the points
+  are left out (e.g. the groundwater level, if only groundwater soils
+  have one).
 
 ## Consequences
 
