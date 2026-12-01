@@ -16,6 +16,10 @@
 *.csv
 *.zip
 *.rds
+*.sbn
+*.sbx
+*.tfw
+*.tif.xml
 
 # images (rendered plots) ----------------------------------------------------
 *.png
