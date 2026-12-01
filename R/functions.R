@@ -11,6 +11,11 @@
 # legend or the borders reruns the step
 use_context <- function(definitions, legend_file = NULL, states = NULL) {
   global <- globalenv()
+  # GeoTIFFs whose keys define a CRS slightly differently from the EPSG
+  # registry (e.g. ETRS89, EPSG:4258): the registry, which also silences
+  # GDAL's message about it
+  Sys.setenv(GTIFF_SRS_SOURCE = "EPSG")
+  terra::setGDALconfig("GTIFF_SRS_SOURCE", "EPSG")
   assign("definitions", definitions, envir = global)
   assign("years", sort(definitions$years), envir = global)
 
@@ -164,6 +169,33 @@ as_path_data <- function(x) {
     st_coordinates() |>
     as_tibble() |>
     mutate(group = str_c(L1, L2, sep = "_"))
+}
+
+# geom_raster() draws a panel without a warning only if its cells form a
+# complete grid: rows for the missing x and y positions (other columns NA,
+# drawn transparent with na.value = NA in the fill scale), per group (e.g.
+# the facet variable). Coordinates are rounded to 0.01 to remove
+# floating-point noise
+complete_raster_axes <- function(data, by = character()) {
+  add_axes <- function(d, key) {
+    d <- d |> mutate(across(c(x, y), \(v) round(v, 2)))
+    steps <- \(v) {
+      u <- sort(unique(v))
+      if (length(u) < 2) return(u)
+      round(seq(min(u), max(u), by = min(diff(u))), 2)
+    }
+    missing_x <- setdiff(steps(d$x), d$x)
+    missing_y <- setdiff(steps(d$y), d$y)
+    bind_rows(
+      d,
+      tibble(x = missing_x, y = rep(d$y[1], length(missing_x))),
+      tibble(x = rep(d$x[1], length(missing_y)), y = missing_y)
+    )
+  }
+  data |>
+    group_by(across(all_of(by))) |>
+    group_modify(add_axes) |>
+    ungroup()
 }
 
 # state and country borders as two thin, light geom_path layers (dark lines
@@ -373,52 +405,52 @@ read_fields_ftw <- function(path_raw) {
 # permanent crops or other (landscape elements, forest, non-agricultural)
 land_use_groups <- c("arable", "grassland", "permanent crops", "other")
 
+# x recoded to the names of the arguments whose values contain it, others
+# to .default (as dplyr's case_match(), deprecated in dplyr 1.2, whose
+# replacement recode_values() older versions lack)
+recode_classes <- function(x, ..., .default = NA_character_) {
+  classes <- list(...)
+  out <- rep(.default, length(x))
+  for (class in names(classes)) out[x %in% classes[[class]]] <- class
+  out
+}
+
 classify_land_use <- function(fields, collection) {
   land_use <- switch(
     collection,
     # HCAT codes: 3301 arable crops, 3302 grassland, 3303 permanent crops
-    de_bb = , de_nds = , de_nrw = case_match(
+    de_bb = , de_nds = , de_nrw = recode_classes(
       fields$`hcat:code` %/% 1e6,
-      3301 ~ "arable",
-      3302 ~ "grassland",
-      3303 ~ "permanent crops"
+      arable = 3301, grassland = 3302, `permanent crops` = 3303
     ),
-    de_by_block = , de_he = , de_st = case_match(
+    de_by_block = , de_he = , de_st = recode_classes(
       fields$`crop:name`,
-      "Ackerland" ~ "arable",
-      "Dauergr\u00FCnland" ~ "grassland",
-      "Dauerkultur" ~ "permanent crops"
+      arable = "Ackerland", grassland = "Dauergr\u00FCnland", `permanent crops` = "Dauerkultur"
     ),
-    de_sh = case_match(
+    de_sh = recode_classes(
       fields$hbn,
-      "Ackerland" ~ "arable",
-      "Dauergr\u00FCnland" ~ "grassland",
-      "Dauerkulturen" ~ "permanent crops"
+      arable = "Ackerland", grassland = "Dauergr\u00FCnland", `permanent crops` = "Dauerkulturen"
     ),
     # crop groups of the application; landscape elements and other areas
     # are not fields
-    de_sl = case_match(
+    de_sl = recode_classes(
       fields$name,
-      "Dauergr\u00FCnland" ~ "grassland",
-      "Dauerkulturen" ~ "permanent crops",
-      c(
+      grassland = "Dauergr\u00FCnland",
+      `permanent crops` = "Dauerkulturen",
+      other = c(
         "Greening/Greening-Landschaftselemente", "Sonstige Fl\u00E4chen",
         "Stilllegung/ Aufforstung"
-      ) ~ "other",
+      ),
       .default = "arable"
     ),
     # AL arable, GL grassland, OD fruit, RF vineyards, HO hops
-    de_sax = case_match(
+    de_sax = recode_classes(
       fields$FB_BN_KAT,
-      "AL" ~ "arable",
-      "GL" ~ "grassland",
-      c("OD", "RF", "HO") ~ "permanent crops"
+      arable = "AL", grassland = "GL", `permanent crops` = c("OD", "RF", "HO")
     ),
-    de_th = case_match(
+    de_th = recode_classes(
       fields$bnk,
-      "AL" ~ "arable",
-      "GL" ~ "grassland",
-      "DK" ~ "permanent crops"
+      arable = "AL", grassland = "GL", `permanent crops` = "DK"
     ),
     # AL arable (AF: agroforestry), GL grassland (ELP: local practice, MO: moor),
     # DK permanent crops

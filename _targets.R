@@ -192,9 +192,30 @@ list(
   tar_target(plots_site_layers, plot_site_layers(site_layer_preview, definitions, states), format = "file"),
   # descriptive profiles of the crops (R/site_profiles.R, R/plot_site_profiles.R)
   tar_target(category_labels, site_category_labels(buek200_tables)),
+  tar_target(settings_site_overview, pick_settings(definitions, c(
+    "years", "site_sample_n", "site_sample_seed", "site_redundancy_r", "site_regions_k"
+  ))),
   tar_target(
     site_profiles,
     compute_site_profiles(site_table, site_registry, settings_site_sample, legend_file),
+    format = "file"
+  ),
+  # overview: importance of the properties per crop, site regions
+  # (R/site_overview.R, R/plot_site_overview.R)
+  tar_target(
+    site_importance,
+    compute_site_importance(site_table, site_registry, settings_site_overview, legend_file),
+    format = "file"
+  ),
+  tar_target(
+    site_regions,
+    compute_site_regions(site_table, site_importance, site_registry, settings_site_overview, legend_file),
+    format = "file"
+  ),
+  tar_target(
+    plots_site_overview,
+    plot_site_overview(site_importance, site_profiles, site_regions, site_registry,
+                       category_labels, definitions, legend_file, states),
     format = "file"
   ),
   tar_target(

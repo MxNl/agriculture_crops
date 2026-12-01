@@ -294,7 +294,9 @@ plot_specialty_regions <- function(thuenen_legend_file, definitions, legend_file
     as.data.frame(rast(path_window), xy = TRUE, na.rm = TRUE) |>
       as_tibble() |>
       set_names(c("x", "y", "code")) |>
-      mutate(code = factor(code, levels = ctm_legend$code))
+      mutate(code = factor(code, levels = ctm_legend$code)) |>
+      # a complete grid for geom_raster (empty cells transparent)
+      complete_raster_axes()
   }
 
   windows$cells <- map(windows$extent, read_window)
@@ -322,8 +324,8 @@ plot_specialty_regions <- function(thuenen_legend_file, definitions, legend_file
       )
 
     ggplot(cells, aes(x, y, fill = fill)) +
-      geom_raster() +
-      scale_fill_identity() +
+      geom_raster(na.rm = TRUE) +
+      scale_fill_identity(na.value = NA) +
       # the full window, also where it has no data (outside Germany)
       coord_equal(
         xlim = c(xmin(extent), xmax(extent)),

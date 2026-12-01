@@ -156,6 +156,13 @@ specialty_colour: "#E4572E"
 # (arable crop in at least one year) and the seed of the random sample
 site_sample_n: 1000000
 site_sample_seed: 2026
+# overview of the site profiles: site properties correlated more strongly
+# than this (|Spearman r|) count as one (the most distinctive per crop is
+# shown), number of properties ranked per crop, number of site regions
+# (clusters of arable land with similar site properties)
+site_redundancy_r: 0.8
+site_rank_n: 8
+site_regions_k: 8
 
 # number of R processes the pipeline runs independent steps in (targets with
 # the package crew); 1 = one step after another. Each worker needs memory for

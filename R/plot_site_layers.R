@@ -20,9 +20,11 @@ preview_site_layer <- function(layer, variable, crs_reference, cells = 1e5) {
   }
 
   r <- read_site_raster(layer, variable)
-  small <- spatSample(r[[1]], size = cells, method = "regular", as.raster = TRUE)
+  small <- spatSample(r, size = cells, method = "regular", as.raster = TRUE)
   small <- project(small, target_crs, method = "near")
-  cell <- res(small)
+  # whole metres, so the snapped centres are exact multiples (even
+  # intervals for geom_raster)
+  cell <- round(res(small))
   values <- as.data.frame(small, xy = TRUE, na.rm = TRUE) |>
     as_tibble() |>
     set_names(c("x", "y", "value")) |>
@@ -31,7 +33,10 @@ preview_site_layer <- function(layer, variable, crs_reference, cells = 1e5) {
       # centres snapped to the cell grid (rounding after projecting)
       x = round(x / cell[1]) * cell[1],
       y = round(y / cell[2]) * cell[2]
-    )
+    ) |>
+    distinct(x, y, .keep_all = TRUE) |>
+    # a complete grid for geom_raster (empty cells transparent)
+    complete_raster_axes()
   list(variable = variable, values = values)
 }
 
@@ -50,12 +55,13 @@ plot_site_layers <- function(previews, definitions, states) {
                 colour = NA)
     } else {
       base <- base +
-        geom_raster(aes(x, y, fill = value), data = p$values) +
+        geom_raster(aes(x, y, fill = value), data = p$values, na.rm = TRUE) +
         scico::scale_fill_scico(
           palette = "batlow", name = NULL,
           # 1st to 99th percentile, so outliers do not hide the pattern
           limits = quantile(p$values$value, c(0.01, 0.99), na.rm = TRUE),
-          oob = scales::squish
+          oob = scales::squish,
+          na.value = NA
         )
     }
     base +

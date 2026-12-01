@@ -148,10 +148,36 @@ site_variables <- function() {
       )[name]),
       # attribute variables: the key variable whose polygons hold them
       key = if_else(source == "attribute", "huek250_unit", NA_character_),
+      short = coalesce(unname(site_short_names[name]), name),
       # CRS of layers whose file has none or a wrong one
       crs = if_else(name == "recharge", "EPSG:3034", NA_character_)
     )
 }
+
+# short names for compact charts (rank grid, region profiles)
+site_short_names <- c(
+  awc_rootzone = "AWC root zone", field_capacity = "Field capacity",
+  rootzone_depth = "Root zone depth", sand = "Sand", silt = "Silt", clay = "Clay",
+  ph = "pH", soc = "Organic carbon", coarse_fragments = "Coarse fragments",
+  bulk_density = "Bulk density", cec = "CEC", soil_quality = "Soil quality",
+  soil_type = "Soil", elevation = "Elevation", slope = "Slope",
+  northness = "Northness", eastness = "Eastness", wetness_index = "Wetness index",
+  terrain_position = "Terrain position", valley_bottom = "Valley bottom",
+  stream_distance = "Stream distance", temperature = "Temperature",
+  growing_degree_days = "Degree days", frost_days = "Frost days", hot_days = "Hot days",
+  vegetation_begin = "Veg. period begin", vegetation_end = "Veg. period end",
+  radiation = "Radiation", precipitation = "Precip. year",
+  precipitation_sowing_autumn = "Precip. Sep\u2013Oct",
+  precipitation_winter = "Precip. Dec\u2013Feb",
+  precipitation_sowing_spring = "Precip. Mar\u2013Apr",
+  precipitation_growth = "Precip. Apr\u2013Jul",
+  precipitation_summer = "Precip. Jun\u2013Aug", water_balance = "Water bal. year",
+  water_balance_growth = "Water bal. Apr\u2013Jul",
+  water_balance_summer = "Water bal. Jun\u2013Aug", recharge = "GW recharge",
+  seepage = "Seepage", groundwater_level = "GW depth", groundwater_class = "GW class",
+  rock_consolidation = "Rock", rock_geochemistry = "Rock chemistry",
+  aquifer_permeability = "Permeability", aquifer_cavity = "Aquifer"
+)
 
 # the variables read from a layer (all but the derived ones)
 site_layer_variables <- function(variables) {
@@ -405,7 +431,7 @@ extract_site_values <- function(layer, variable, site_sample, crs_reference) {
   xy <- vect(as.data.frame(points), geom = c("x", "y"), crs = str_c("EPSG:", crs_reference))
   xy <- project(xy, crs(r))
 
-  values <- terra::extract(r[[1]], xy, ID = FALSE)[[1]] * variable$scale + variable$offset
+  values <- terra::extract(r, xy, ID = FALSE)[[1]] * variable$scale + variable$offset
   tibble(point = points$point, value = values) |>
     arrow::write_parquet(path_site_values(variable$name))
   path_site_values(variable$name)
@@ -464,9 +490,33 @@ derive_attributes <- function(table, variables, site_layers) {
   table
 }
 
-# a variable's raster, with the CRS of the registry where it is set
+# a variable's raster (first layer), with the CRS of the registry where it
+# is set, and numeric values where the file stores categories
 read_site_raster <- function(layer, variable) {
-  r <- rast(layer)
+  r <- rast(layer)[[1]]
   if (!is.na(variable$crs)) crs(r) <- variable$crs
+  if (is.factor(r)) r <- numeric_from_categories(r, variable$name)
+  r
+}
+
+# a raster with a value table (categories): the numbers in its first column
+# of labels, single values or class ranges ("50 - 100" -> 75, see
+# parse_class_range()); without such a column the stored values. Columns
+# of the table structure (IDs, counts) are no labels
+numeric_from_categories <- function(r, name) {
+  table <- cats(r)[[1]]
+  columns <- names(table)[-1]
+  columns <- columns[!str_detect(str_to_lower(columns), "^(value|id|oid|objectid|count|histogram)$")]
+  levels(r) <- NULL
+  for (column in columns) {
+    labels <- as.character(table[[column]])
+    value <- suppressWarnings(as.numeric(str_replace(labels, ",", ".")))
+    if (mean(is.na(value)) > 0.5) value <- parse_class_range(labels)
+    if (mean(is.na(value)) <= 0.5) {
+      message(name, ": values from the column ", column, " of the raster's value table")
+      return(subst(r, table[[1]], value))
+    }
+  }
+  message(name, ": raster with a value table without numbers; stored values used")
   r
 }

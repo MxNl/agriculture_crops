@@ -61,6 +61,7 @@ plot_crop_change <- function(change_stats, pixel_count_files, definitions, legen
   raster_to_long <- function(r, values_to) {
     as.data.frame(r, xy = TRUE, na.rm = FALSE) |>
       as_tibble() |>
+
       pivot_longer(
         -c(x, y),
         names_to = "value",
@@ -68,7 +69,9 @@ plot_crop_change <- function(change_stats, pixel_count_files, definitions, legen
         values_to = values_to
       ) |>
       filter(!is.na(.data[[values_to]])) |>
-      mutate(value = as.integer(value))
+      mutate(value = as.integer(value)) |>
+      # a complete grid per crop for geom_raster (empty cells transparent)
+      complete_raster_axes(by = "value")
   }
 
   # facet labels in rank order, strips in the crop colours
@@ -82,7 +85,7 @@ plot_crop_change <- function(change_stats, pixel_count_files, definitions, legen
     cells |>
       left_join(facets |> select(value, label), by = "value") |>
       ggplot(aes(x, y, fill = fill)) +
-      geom_raster() +
+      geom_raster(na.rm = TRUE) +
       fill_scale +
       geom_borders() +
       facet_wrap2(~label, nrow = 1, strip = strip_crops(facets)) +
@@ -202,6 +205,7 @@ plot_crop_change <- function(change_stats, pixel_count_files, definitions, legen
       oob = scales::squish,
       labels = scales::label_number(style_positive = "plus", suffix = " pp"),
       name = "Change in share of farmland\n(percentage points, pp)",
+      na.value = NA,
       aesthetics = aesthetics
     )
   }
@@ -297,6 +301,7 @@ plot_crop_change <- function(change_stats, pixel_count_files, definitions, legen
       breaks = seq(2, length(years) - 1),
       show.limits = TRUE,
       name = str_glue("Years grown (of {length(years)})"),
+      na.value = NA,
       aesthetics = aesthetics
     )
   }

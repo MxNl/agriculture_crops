@@ -39,6 +39,7 @@ when the record was written.
 - [17. Site profiles from a random sample of arable pixels](0017-site-profiles-from-sampled-pixels.md)
 - [18. Site data: sources, resolution and storage](0018-site-data-sources.md)
 - [19. Descriptive site profiles: shifts and selection ratios](0019-descriptive-site-profiles.md)
+- [20. Overview of the site profiles: importance ranking and site regions](0020-site-overview-importance-regions.md)
 
 ## Workflow
 

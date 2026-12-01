@@ -8,6 +8,30 @@
 # - plots/site_profiles_<variable>.png: per categorical variable (soil type,
 #   groundwater class) the selection ratio per class
 
+# selection ratio scale: log2, symmetric (0.5 and 2 equally far from 1)
+scale_fill_ratio <- function(definitions, ...) {
+  scale_fill_gradientn(
+    colours = scico::scico(256, palette = definitions$field_palette_ratio),
+    trans = "log2",
+    limits = c(1 / 4, 4),
+    breaks = c(1 / 4, 1 / 2, 1, 2, 4),
+    labels = c("\u00BC", "\u00BD", "1", "2", "4"),
+    oob = scales::squish,
+    na.value = "grey95",
+    ...
+  )
+}
+
+# crops by area (weight of the profiles) as factor labels with a square in
+# their legend colour (marquee), largest first
+crop_labels <- function(weights) {
+  weights |>
+    summarise(weight = max(weight), .by = value) |>
+    left_join(legend |> select(value, class, colour), by = "value") |>
+    arrange(desc(weight)) |>
+    mutate(crop_label = fct_inorder(str_c("{", colour, " \u25A0} ", class)))
+}
+
 plot_site_profiles <- function(site_profiles, variables, category_labels, definitions,
                                legend_file) {
   use_context(definitions, legend_file)
@@ -28,11 +52,7 @@ plot_site_profiles <- function(site_profiles, variables, category_labels, defini
   )
 
   # crops by area (weight), with a square in their legend colour (marquee)
-  crops <- profiles |>
-    summarise(weight = max(weight), .by = value) |>
-    left_join(legend |> select(value, class, colour), by = "value") |>
-    arrange(desc(weight)) |>
-    mutate(crop_label = fct_inorder(str_c("{", colour, " \u25A0} ", class)))
+  crops <- crop_labels(profiles)
   crop_levels <- rev(levels(crops$crop_label))
   add_crop <- \(d) {
     d |>
@@ -48,19 +68,7 @@ plot_site_profiles <- function(site_profiles, variables, category_labels, defini
     filter(type == "numeric", name %in% profiles$variable) |>
     mutate(group = factor(group, levels = group_levels))
 
-  # ratio scale: log2, symmetric (0.5 and 2 equally far from 1)
-  scale_ratio <- function(...) {
-    scale_fill_gradientn(
-      colours = scico::scico(256, palette = definitions$field_palette_ratio),
-      trans = "log2",
-      limits = c(1 / 4, 4),
-      breaks = c(1 / 4, 1 / 2, 1, 2, 4),
-      labels = c("\u00BC", "\u00BD", "1", "2", "4"),
-      oob = scales::squish,
-      na.value = "grey95",
-      ...
-    )
-  }
+  scale_ratio <- \(...) scale_fill_ratio(definitions, ...)
 
   # 1. shift of the median -------------------------------------------------------
   shift <- profiles |>

@@ -1,0 +1,300 @@
+# Overview plots of the site profiles (target plots_site_overview; data from
+# R/site_overview.R and R/site_profiles.R; returns the paths of the plots):
+#
+# - plots/site_rank_grid.png: per crop the most distinctive site properties,
+#   ranked, with their importance
+# - plots/site_niches.png: shift of the medians (as site_profiles_shift.png)
+#   with crops and properties ordered by similarity (dendrograms)
+# - plots/site_regions.png: site regions of the arable land (map), their
+#   site properties and crop mix
+
+# colours of the property groups
+site_group_colours <- c(
+  soil = "#A8754B", terrain = "#7D8A4E", climate = "#3F7FB5", hydrology = "#2E9C94"
+)
+
+# segments of a dendrogram (hclust): x = leaf positions 1..n in the order
+# of the tree, y = merge height
+dendro_segments <- function(hc) {
+  n <- length(hc$order)
+  leaf_x <- numeric(n)
+  leaf_x[hc$order] <- seq_len(n)
+  node_x <- numeric(n - 1)
+  position <- \(i) if (i < 0) c(leaf_x[-i], 0) else c(node_x[i], hc$height[i])
+  map(seq_len(n - 1), \(i) {
+    a <- position(hc$merge[i, 1])
+    b <- position(hc$merge[i, 2])
+    node_x[i] <<- (a[1] + b[1]) / 2
+    h <- hc$height[i]
+    tibble(x = c(a[1], b[1], a[1]), xend = c(a[1], b[1], b[1]),
+           y = c(a[2], b[2], h), yend = c(h, h, h))
+  }) |>
+    list_rbind()
+}
+
+plot_site_overview <- function(site_importance, site_profiles, site_regions, variables,
+                               category_labels, definitions, legend_file, states) {
+  use_context(definitions, legend_file, states)
+  start_plot_log()
+
+  importance <- arrow::read_parquet(site_importance[1])
+  groups <- arrow::read_parquet(site_importance[2])
+  profiles <- arrow::read_parquet(site_profiles[1])
+
+  crops <- crop_labels(importance)
+  element_crops <- marquee::element_marquee(
+    hjust = 1, style = marquee::classic_style(align = "right", margin = marquee::trbl(0))
+  )
+  caption_site <- str_c(
+    "Data: DLR CropTypes V02 (Asam et al. 2022; Gessner et al. 2025), BGR (BÜK200/250, ",
+    "HÜK250, SQR1000), SoilGrids 2.0 (ISRIC), DWD, Hengl & Parente (2021), KIT."
+  )
+  sample_text <- str_glue(
+    "{scales::label_comma()(definitions$site_sample_n)} random arable 10 m pixels, ",
+    "weighted by their years with a crop ({min(years)}–{max(years)})"
+  )
+  info <- variables |> select(variable = name, short, group, type)
+  # class labels of categorical properties without their code (soil types)
+  class_label <- function(variable, class) {
+    label <- category_labels$label[match(str_c(variable, class),
+                                         str_c(category_labels$variable, category_labels$class))]
+    label <- if_else(variable == "soil_type", str_remove(label, "^\\S+\\s*"), label)
+    str_trunc(coalesce(na_if(label, ""), class), 18)
+  }
+
+  # 1. rank grid -----------------------------------------------------------------------
+  n_rank <- definitions$site_rank_n
+  ranked <- rank_site_properties(importance, groups, n_rank) |>
+    left_join(info, by = "variable") |>
+    left_join(crops |> select(value, crop_label), by = "value") |>
+    mutate(
+      crop_label = factor(crop_label, levels = rev(levels(crops$crop_label))),
+      label = if_else(
+        type == "numeric",
+        str_c(short, if_else(direction > 0, " ↑", " ↓")),
+        str_c(short, ": ", class_label(variable, top_class))
+      ),
+      label = str_c(label, "\n", scales::label_number(accuracy = 0.01)(importance))
+    )
+
+  plot_rank <- ranked |>
+    ggplot(aes(rank, crop_label)) +
+    geom_tile(aes(fill = group, alpha = importance), colour = "white", linewidth = 0.8) +
+    geom_text(aes(label = label), size = 3.3, lineheight = 0.9, colour = "grey10") +
+    scale_fill_manual(values = site_group_colours, name = NULL,
+                      breaks = names(site_group_colours), labels = str_to_sentence) +
+    scale_alpha_continuous(range = c(0.12, 0.85), guide = "none") +
+    scale_x_continuous(breaks = seq_len(n_rank), position = "top", expand = expansion(0)) +
+    labs(
+      title = "Which site properties set the crops apart?",
+      subtitle = str_glue(
+        "Per crop the {n_rank} site properties whose distribution differs most from all ",
+        "arable land, ranked (number: Hellinger distance, 0 = same as all arable land, ",
+        "1 = no overlap; darker = larger). ↑/↓: grown at higher/lower values; ",
+        "categories: the most over-represented class. Of properties correlated by ",
+        "|r| ≥ {definitions$site_redundancy_r}, only the most distinctive is ranked. ",
+        "{sample_text}."
+      ),
+      caption = caption_site,
+      x = "Rank",
+      y = NULL
+    ) +
+    theme_charts() +
+    theme(
+      panel.grid = element_blank(),
+      axis.text.y.left = element_crops,
+      legend.position = "bottom"
+    )
+  save_plot("plots/site_rank_grid.png", plot_rank, width = 4 + 2 * n_rank,
+            height = 4 + 0.5 * nlevels(crops$crop_label), dpi = 300, bg = "white")
+
+  # 2. site niches: clustered shift heat map ----------------------------------------------
+  shift <- profiles |>
+    left_join(info, by = "variable") |>
+    left_join(crops |> select(value, crop_label), by = "value") |>
+    mutate(
+      crop_label = as.character(crop_label),
+      variable_label = str_c("{", site_group_colours[group], " ■} ", short)
+    )
+  m <- shift |>
+    select(crop_label, variable_label, shift) |>
+    pivot_wider(names_from = variable_label, values_from = shift) |>
+    column_to_rownames("crop_label") |>
+    as.matrix()
+  m[is.na(m)] <- 0
+  # shifts beyond +-1.5 IQR count as 1.5, so single extremes do not dominate
+  m <- pmin(pmax(m, -1.5), 1.5)
+  hc_crops <- hclust(dist(m), method = "ward.D2")
+  hc_vars <- hclust(dist(t(m)), method = "ward.D2")
+
+  crop_order <- rownames(m)[hc_crops$order]
+  var_order <- colnames(m)[hc_vars$order]
+  heat <- shift |>
+    mutate(
+      crop_label = factor(crop_label, levels = crop_order),
+      variable_label = factor(variable_label, levels = var_order)
+    ) |>
+    ggplot(aes(variable_label, crop_label, fill = shift)) +
+    geom_tile(colour = "white", linewidth = 0.4) +
+    scale_fill_gradientn(
+      colours = scico::scico(256, palette = definitions$field_palette_ratio),
+      limits = c(-1, 1), oob = scales::squish,
+      name = "Shift of the median\n(IQRs of all arable land)"
+    ) +
+    scale_x_discrete(expand = expansion(0)) +
+    scale_y_discrete(expand = expansion(0)) +
+    labs(x = NULL, y = NULL) +
+    theme_charts() +
+    theme(
+      panel.grid = element_blank(),
+      axis.text.y.left = element_crops,
+      axis.text.x.bottom = marquee::element_marquee(
+        angle = 90, hjust = 1, style = marquee::classic_style(align = "right", margin = marquee::trbl(0))
+      ),
+      legend.position = "bottom",
+      legend.key.width = unit(2.5, "cm"),
+      legend.title.position = "top"
+    )
+  # dendrograms: properties above, crops to the right
+  dendro_theme <- theme_void() + theme(plot.margin = margin(0, 0, 0, 0))
+  tree_vars <- dendro_segments(hc_vars) |>
+    ggplot() +
+    geom_segment(aes(x, y, xend = xend, yend = yend), colour = "grey40", linewidth = 0.3) +
+    scale_x_continuous(limits = c(0.5, ncol(m) + 0.5), expand = expansion(0)) +
+    dendro_theme
+  tree_crops <- dendro_segments(hc_crops) |>
+    ggplot() +
+    geom_segment(aes(y, x, xend = yend, yend = xend), colour = "grey40", linewidth = 0.3) +
+    scale_y_continuous(limits = c(0.5, nrow(m) + 0.5), expand = expansion(0)) +
+    dendro_theme
+
+  plot_niches <- tree_vars + plot_spacer() + heat + tree_crops +
+    plot_layout(ncol = 2, widths = c(1, 0.08), heights = c(0.1, 1)) +
+    plot_annotation(
+      title = "Site niches of the crops",
+      subtitle = str_glue(
+        "Shift of each crop's median site property from all arable land (as in the ",
+        "profiles), crops and properties ordered by similarity (dendrograms): crops ",
+        "with similar site preferences, and properties that separate the crops alike, ",
+        "stand together. {sample_text}."
+      ),
+      caption = caption_site,
+      theme = theme_charts()
+    )
+  save_plot("plots/site_niches.png", plot_niches, width = 6 + 0.38 * ncol(m),
+            height = 8 + 0.42 * nrow(m), dpi = 300, bg = "white")
+
+  # 3. site regions ------------------------------------------------------------------------
+  points <- arrow::read_parquet(site_regions[1]) |> filter(!is.na(region))
+  region_profiles <- arrow::read_parquet(site_regions[2]) |> left_join(info, by = "variable")
+  region_crops <- arrow::read_parquet(site_regions[3])
+  k <- definitions$site_regions_k
+  # Okabe-Ito: distinct and colour-blind safe (up to 8 regions)
+  okabe_ito <- c("#E69F00", "#56B4E9", "#009E73", "#F0E442", "#0072B2", "#D55E00",
+                 "#CC79A7", "#7F7F7F")
+  region_colours <- if (k <= 8) okabe_ito[seq_len(k)] else {
+    scico::scico(k, palette = "batlow", categorical = TRUE)
+  }
+
+  # region names: the three properties farthest from the average, with
+  # direction
+  region_names <- region_profiles |>
+    slice_max(abs(score), n = 3, by = region, with_ties = FALSE) |>
+    arrange(region, desc(abs(score))) |>
+    summarise(
+      name = str_flatten(str_c(short, if_else(score > 0, " ↑", " ↓")), " · "),
+      .by = region
+    ) |>
+    left_join(
+      region_crops |> distinct(region, base_share),
+      by = "region"
+    ) |>
+    mutate(
+      legend = str_c(region, ": ", name, " (", scales::label_percent(accuracy = 1)(base_share), ")"),
+      axis = str_c("{", region_colours[region], " ■} ", region)
+    )
+
+  # map: the most frequent region of the sample points per 2 km cell
+  cell <- 2000
+  map_cells <- points |>
+    mutate(x = (floor(x / cell) + 0.5) * cell, y = (floor(y / cell) + 0.5) * cell) |>
+    count(x, y, region) |>
+    slice_max(n, n = 1, by = c(x, y), with_ties = FALSE) |>
+    # a complete grid for geom_raster (empty cells transparent)
+    complete_raster_axes()
+  plot_map <- map_cells |>
+    ggplot(aes(x, y, fill = factor(region))) +
+    geom_raster(na.rm = TRUE) +
+    geom_borders() +
+    scale_fill_manual(values = region_colours, breaks = as.character(seq_len(k)),
+                      labels = region_names$legend, name = NULL, na.value = NA) +
+    coord_equal() +
+    guides(fill = guide_legend(ncol = 1)) +
+    theme_maps() +
+    theme(legend.position = "bottom", legend.text = element_text(size = rel(0.75)))
+
+  axis_regions <- marquee::element_marquee(
+    hjust = 0.5, style = marquee::classic_style(align = "center", margin = marquee::trbl(0))
+  )
+  # the properties that differ most between the regions
+  n_profile <- 14
+  profile_vars <- region_profiles |>
+    summarise(spread = max(score) - min(score), .by = variable) |>
+    slice_max(spread, n = n_profile, with_ties = FALSE) |>
+    pull(variable)
+  plot_profile <- region_profiles |>
+    filter(variable %in% profile_vars) |>
+    mutate(
+      short = factor(short, levels = rev(unique(short[order(group, short)]))),
+      region = factor(region_names$axis[match(region, region_names$region)],
+                      levels = region_names$axis)
+    ) |>
+    ggplot(aes(region, short, fill = score)) +
+    geom_tile(colour = "white", linewidth = 0.4) +
+    scale_fill_gradientn(
+      colours = scico::scico(256, palette = "vik"), limits = c(-1.2, 1.2),
+      oob = scales::squish, name = "Mean score\n(0 = arable land\naverage)"
+    ) +
+    scale_x_discrete(position = "top") +
+    labs(x = NULL, y = NULL,
+         title = str_glue("Site properties (the {n_profile} differing most)")) +
+    theme_charts() +
+    theme(panel.grid = element_blank(), axis.text.x.top = axis_regions,
+          plot.title = element_text(size = rel(0.9)))
+
+  plot_mix <- region_crops |>
+    left_join(crops |> select(value, crop_label), by = "value") |>
+    mutate(
+      crop_label = factor(crop_label, levels = rev(levels(crops$crop_label))),
+      region = factor(region_names$axis[match(region, region_names$region)],
+                      levels = region_names$axis)
+    ) |>
+    ggplot(aes(region, crop_label, fill = ratio)) +
+    geom_tile(colour = "white", linewidth = 0.4) +
+    scale_fill_ratio(definitions, name = "Selection ratio\n(1 = as on all\narable land)") +
+    scale_x_discrete(position = "top") +
+    labs(x = NULL, y = NULL, title = "Crops") +
+    theme_charts() +
+    theme(panel.grid = element_blank(), axis.text.x.top = axis_regions,
+          axis.text.y.left = element_crops, plot.title = element_text(size = rel(0.9)))
+
+  plot_regions <- (plot_map | (plot_profile / plot_mix + plot_layout(heights = c(1, 1.8)))) +
+    plot_layout(widths = c(1.2, 1)) +
+    plot_annotation(
+      title = "Site regions of the arable land",
+      subtitle = str_glue(
+        "Arable land grouped into {k} regions of similar site properties (k-means of ",
+        "{nrow(region_profiles |> distinct(variable))} properties, one of each group of ",
+        "correlated ones, as rank scores); map: the most frequent region per 2 km cell. ",
+        "Right: the regions' mean scores and how often each crop is grown in a region ",
+        "compared with all arable land. Legend: properties farthest from the average ",
+        "and share of the arable land."
+      ),
+      caption = caption_site,
+      theme = theme_charts()
+    )
+  save_plot("plots/site_regions.png", plot_regions, width = 22, height = 16, dpi = 300,
+            bg = "white")
+
+  logged_plots()
+}
