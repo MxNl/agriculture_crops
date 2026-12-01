@@ -120,7 +120,7 @@ derive_buek200 <- function(table, buek200_tables) {
 
 # labels of the classes of the categorical variables (variable, class,
 # label): soil types by the text of their normal subtype (BBn
-# Norm-Braunerde -> Braunerde), groundwater classes by their most frequent
+# Normbraunerde or Norm-Braunerde -> Braunerde), groundwater classes by their most frequent
 # mean groundwater level
 site_category_labels <- function(buek200_tables) {
   profiles <- arrow::read_parquet(buek200_path(buek200_tables, "profiles"))
@@ -133,7 +133,7 @@ site_category_labels <- function(buek200_tables) {
     ) |>
     transmute(
       variable = "soil_type", class = BODTYP,
-      label = str_c(BODTYP, " ", coalesce(str_remove(text, "^Norm-"), ""))
+      label = str_c(BODTYP, " ", coalesce(str_to_sentence(str_remove(text, "^Norm-?")), ""))
     )
   groundwater_class <- profiles |>
     filter(BOF_NR == "1", !is.na(GWS), GWS != "", !is.na(MGW), MGW != "") |>

@@ -16,9 +16,13 @@ arable crops are grown at all (preference relative to availability).
   years it grew the crop, and for the baseline, all arable land, with its
   number of years with an arable crop. Crop rotation is averaged out, and
   the profiles are proportional to the crop areas of 2017–2024.
-- Shift per crop and numeric variable: (weighted median of the crop −
-  median of the baseline) / interquartile range of the baseline; units
-  cancel, so variables can be compared in one heat map.
+- Shift per crop and numeric variable: the weighted percentile of the
+  baseline at which the crop's median lies, minus 50 (+35 = the typical
+  field of the crop lies at the 85th percentile of all arable land). Units
+  cancel, so variables can be compared in one heat map, and the shift is
+  bounded (±50). A first version divided the difference of the medians by
+  the baseline's interquartile range; that was inflated for variables with
+  a narrow or discrete distribution (vegetation begin, root zone depth).
 - Selection ratio per decile: each variable split into ten classes of equal
   weight on the baseline; ratio = the crop's share in a class / the
   baseline's share (0.1). 1 = as often as on all arable land, 2 = twice;

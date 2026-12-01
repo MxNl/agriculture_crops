@@ -5,8 +5,10 @@
 #   crop's median from the median of all arable land
 # - plots/site_profiles_deciles_<group>.png: per variable the selection ratio
 #   of each crop in the ten classes of the variable on all arable land
-# - plots/site_profiles_<variable>.png: per categorical variable (soil type,
-#   groundwater class) the selection ratio per class
+#   (groups with fewer than three variables join the plot of the group
+#   before, e.g. deciles_terrain_hydrology)
+# - plots/site_profiles_categories.png: the categorical variables (soil type,
+#   groundwater class, hydrogeology) in one plot, selection ratio per class
 
 # selection ratio scale: log2, symmetric (0.5 and 2 equally far from 1)
 scale_fill_ratio <- function(definitions, ...) {
@@ -18,6 +20,20 @@ scale_fill_ratio <- function(definitions, ...) {
     labels = c("\u00BC", "\u00BD", "1", "2", "4"),
     oob = scales::squish,
     na.value = "grey95",
+    ...
+  )
+}
+
+# shift scale: percentile of the crop's median on all arable land minus 50,
+# in percentage points
+scale_fill_shift <- function(definitions, ...) {
+  scale_fill_gradientn(
+    colours = scico::scico(256, palette = definitions$field_palette_ratio),
+    limits = c(-0.4, 0.4),
+    breaks = seq(-0.4, 0.4, 0.2),
+    labels = scales::label_number(scale = 100, style_positive = "plus"),
+    oob = scales::squish,
+    name = "Shift of the median\n(percentile on all arable land \u2212 50)",
     ...
   )
 }
@@ -70,33 +86,44 @@ plot_site_profiles <- function(site_profiles, variables, category_labels, defini
 
   scale_ratio <- \(...) scale_fill_ratio(definitions, ...)
 
+  # groups with fewer than three properties join the plot of the group before
+  sizes <- table(factor(variable_info$group, levels = group_levels))
+  plot_of <- group_levels
+  for (i in seq_along(group_levels)[-1]) {
+    if (sizes[i] > 0 && sizes[i] < 3) plot_of[i] <- plot_of[i - 1]
+  }
+  variable_info <- variable_info |>
+    mutate(plot_group = plot_of[match(group, group_levels)])
+  # facet / plot titles of the merged groups, e.g. "climate and hydrology"
+  plot_titles <- variable_info |>
+    distinct(plot_group, group) |>
+    summarise(title = str_flatten(as.character(group), " and "), .by = plot_group)
+  variable_info <- variable_info |>
+    mutate(plot_title = factor(plot_titles$title[match(plot_group, plot_titles$plot_group)],
+                               levels = plot_titles$title))
+
   # 1. shift of the median -------------------------------------------------------
   shift <- profiles |>
     add_crop() |>
-    left_join(variable_info |> select(variable = name, label, group), by = "variable") |>
+    left_join(variable_info |> select(variable = name, label, plot_title), by = "variable") |>
     mutate(label = factor(label, levels = variable_info$label))
 
   plot_shift <- shift |>
     ggplot(aes(label, crop_label, fill = shift)) +
     geom_tile(colour = "white", linewidth = 0.6) +
     geom_text(
-      aes(label = scales::label_number(accuracy = 0.1, style_positive = "plus")(shift)),
+      aes(label = scales::label_number(scale = 100, accuracy = 1, style_positive = "plus")(shift)),
       size = 2.9, colour = "grey15"
     ) +
-    scale_fill_gradientn(
-      colours = scico::scico(256, palette = definitions$field_palette_ratio),
-      limits = c(-1, 1),
-      oob = scales::squish,
-      name = "Shift of the median\n(IQRs of all arable land)"
-    ) +
+    scale_fill_shift(definitions) +
     scale_x_discrete(position = "top") +
-    facet_grid(cols = vars(group), scales = "free_x", space = "free_x") +
+    facet_grid(cols = vars(plot_title), scales = "free_x", space = "free_x") +
     labs(
       title = "Where are the crops grown?",
       subtitle = str_glue(
-        "Median of each site property where a crop grows, compared with all ",
-        "arable land: difference of the medians in interquartile ranges (IQR) ",
-        "of all arable land; +1 = one IQR higher. {sample_text}."
+        "Median of each site property where a crop grows, as a percentile of all ",
+        "arable land, minus 50: +35 = the typical field of the crop lies at the 85th ",
+        "percentile of all arable land, \u221235 at the 15th. {sample_text}."
       ),
       caption = caption_site,
       x = NULL,
@@ -116,9 +143,10 @@ plot_site_profiles <- function(site_profiles, variables, category_labels, defini
             width = 5 + 0.42 * nrow(variable_info), height = 12, dpi = 300, bg = "white")
 
   # 2. selection ratios per decile, one plot per group -------------------------------
-  for (g in group_levels) {
-    vars_g <- variable_info |> filter(group == g)
-    if (nrow(vars_g) == 0) next
+
+  for (pg in unique(variable_info$plot_group)) {
+    vars_g <- variable_info |> filter(plot_group == pg)
+    groups_g <- unique(as.character(vars_g$group))
     # at most six panels per row
     n_col <- min(6, nrow(vars_g))
     n_row <- ceiling(nrow(vars_g) / n_col)
@@ -141,7 +169,7 @@ plot_site_profiles <- function(site_profiles, variables, category_labels, defini
       scale_x_continuous(breaks = c(1, 10), labels = c("low", "high"), expand = expansion(0)) +
       facet_wrap(~strip, ncol = n_col) +
       labs(
-        title = str_glue("Where are the crops grown? {str_to_sentence(g)}"),
+        title = str_c("Where are the crops grown? ", str_to_sentence(str_flatten(groups_g, " and "))),
         subtitle = str_glue(
           "Each site property split into ten classes of equal area on all ",
           "arable land (low to high); colour: how often a crop is grown in ",
@@ -162,58 +190,66 @@ plot_site_profiles <- function(site_profiles, variables, category_labels, defini
         legend.title.position = "top"
       )
     save_plot(
-      str_glue("plots/site_profiles_deciles_{g}.png"), plot_deciles,
+      str_glue("plots/site_profiles_deciles_{str_flatten(groups_g, '_')}.png"), plot_deciles,
       width = 4 + 2.6 * n_col, height = 3 + 7 * n_row, dpi = 300, bg = "white"
     )
   }
 
-  # 3. categorical variables, one plot each --------------------------------------------
-  for (var in unique(categories$variable)) {
-    info <- variables |> filter(name == var)
-    d <- categories |>
-      filter(variable == var) |>
-      add_crop() |>
-      # crops largest first from the left
-      mutate(crop_label = fct_rev(crop_label)) |>
-      left_join(category_labels |> filter(variable == var) |> select(class, label),
-                by = "class") |>
-      mutate(class_label = str_trunc(coalesce(label, class), 60))
-    class_order <- d |>
-      distinct(class_label, base_share) |>
-      arrange(base_share) |>
-      pull(class_label)
+  # 3. categorical properties, one panel each ------------------------------------------
+  categorical <- variables |> filter(type == "categorical", name %in% categories$variable)
+  d <- categories |>
+    add_crop() |>
+    # crops largest first from the left
+    mutate(crop_label = fct_rev(crop_label)) |>
+    left_join(category_labels, by = c("variable", "class")) |>
+    left_join(categorical |> select(variable = name, property = short), by = "variable") |>
+    mutate(
+      class_label = str_trunc(coalesce(label, class), 50),
+      # classes largest at the top within each property
+      class_key = str_c(variable, "\r", class_label),
+      property = factor(property, levels = categorical$short)
+    )
+  class_order <- d |>
+    distinct(class_key, base_share) |>
+    arrange(base_share) |>
+    pull(class_key)
+  n_classes <- length(class_order)
 
-    plot_classes <- d |>
-      mutate(class_label = factor(class_label, levels = class_order)) |>
-      ggplot(aes(crop_label, class_label, fill = ratio)) +
-      geom_tile(colour = "white", linewidth = 0.4) +
-      scale_ratio(name = "Selection ratio\n(1 = as on all arable land)") +
-      scale_x_discrete(position = "top") +
-      labs(
-        title = str_glue("Where are the crops grown? {info$label}"),
-        subtitle = str_glue(
-          "Classes with \u2265 0.5% of the arable land, largest at the top; ",
-          "colour: how often a crop is grown in a class compared with all ",
-          "arable land. {sample_text}."
-        ),
-        caption = caption_site,
-        x = NULL,
-        y = NULL
-      ) +
-      theme_charts() +
-      theme(
-        panel.grid = element_blank(),
-        axis.text.x.top = marquee::element_marquee(
-          angle = 90, hjust = 0, style = marquee::classic_style(margin = marquee::trbl(0))
-        ),
-        axis.text.y = element_text(size = rel(0.75)),
-        legend.position = "bottom",
-        legend.key.width = unit(2.5, "cm"),
-        legend.title.position = "top"
-      )
-    save_plot(str_glue("plots/site_profiles_{var}.png"), plot_classes, width = 16,
-              height = 4 + 0.32 * length(class_order), dpi = 300, bg = "white")
-  }
+  plot_classes <- d |>
+    mutate(class_key = factor(class_key, levels = class_order)) |>
+    ggplot(aes(crop_label, class_key, fill = ratio)) +
+    geom_tile(colour = "white", linewidth = 0.4) +
+    scale_ratio(name = "Selection ratio\n(1 = as on all arable land)") +
+    scale_x_discrete(position = "top") +
+    scale_y_discrete(labels = \(k) str_remove(k, "^[^\r]*\r")) +
+    facet_grid(rows = vars(property), scales = "free_y", space = "free_y", switch = "y") +
+    labs(
+      title = "Where are the crops grown? Soil types and hydrogeology",
+      subtitle = str_glue(
+        "Classes of the categorical site properties with \u2265 0.5% of the arable ",
+        "land, largest at the top; colour: how often a crop is grown in a class ",
+        "compared with all arable land. {sample_text}."
+      ),
+      caption = caption_site,
+      x = NULL,
+      y = NULL
+    ) +
+    theme_charts() +
+    theme(
+      panel.grid = element_blank(),
+      axis.text.x.top = marquee::element_marquee(
+        angle = 90, hjust = 0, style = marquee::classic_style(margin = marquee::trbl(0))
+      ),
+      axis.text.y = element_text(size = rel(0.75)),
+      strip.placement = "outside",
+      strip.text.y.left = element_text(angle = 0, hjust = 1, face = "bold", size = rel(0.8)),
+      panel.spacing.y = unit(8, "pt"),
+      legend.position = "bottom",
+      legend.key.width = unit(2.5, "cm"),
+      legend.title.position = "top"
+    )
+  save_plot("plots/site_profiles_categories.png", plot_classes, width = 18,
+            height = 5 + 0.3 * n_classes, dpi = 300, bg = "white")
 
   logged_plots()
 }

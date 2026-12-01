@@ -7,8 +7,11 @@
 # years with an arable crop; so crop rotation is averaged out and the
 # profiles are proportional to the crop area.
 #
-# - shift: (weighted median of the crop - median of the baseline) / IQR of
-#   the baseline; comparable between variables of different units
+# - shift: the percentile of the baseline at which the crop's median lies,
+#   minus 50 (in percentage points / 100): +0.35 = the typical field of the
+#   crop lies at the 85th percentile of all arable land. Bounded (-0.5 to
+#   0.5), independent of units and of the spread (an IQR-based shift is
+#   inflated for narrow or discrete variables); ties count half (mid-rank)
 # - selection ratio per decile: the baseline is split into ten classes of
 #   equal weight per variable; ratio = share of the crop's weight in a class /
 #   share of the baseline (0.1); 1 = as often as on average, 2 = twice
@@ -31,6 +34,15 @@ quantile_function <- function(x) {
   }
 }
 weighted_quantile <- function(x, w, probs) quantile_function(x)(w, probs)
+
+# weighted percentile (0-1) of a value in the distribution of x; values
+# equal to it count half (mid-rank)
+baseline_percentile <- function(x, w, value) {
+  keep <- !is.na(x)
+  x <- x[keep]
+  w <- w[keep]
+  (sum(w[x < value]) + sum(w[x == value]) / 2) / sum(w)
+}
 
 # years per point and arable crop (long), and the baseline weight per point
 crop_years <- function(table) {
@@ -73,7 +85,6 @@ compute_site_profiles <- function(site_table, variables, definitions, legend_fil
     }
     wq <- quantile_function(x)
     base_q <- wq(base_w, c(0.25, 0.5, 0.75))
-    iqr <- base_q[3] - base_q[1]
     # decile classes of the baseline; their medians as positions
     breaks <- unique(wq(base_w, seq(0, 1, 0.1)))
     class <- findInterval(x, breaks, rightmost.closed = TRUE, all.inside = TRUE)
@@ -87,7 +98,7 @@ compute_site_profiles <- function(site_table, variables, definitions, legend_fil
         value = as.integer(v), variable = var,
         q25 = q[1], median = q[2], q75 = q[3],
         base_q25 = base_q[1], base_median = base_q[2], base_q75 = base_q[3],
-        shift = if (isTRUE(iqr > 0)) (q[2] - base_q[2]) / iqr else NA_real_,
+        shift = baseline_percentile(x, base_w, q[2]) - 0.5,
         weight = sum(w[!is.na(x)])
       )
       crop_share <- tapply(w, class, sum) / sum(w[!is.na(class)])

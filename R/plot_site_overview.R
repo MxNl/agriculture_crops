@@ -46,12 +46,12 @@ plot_site_overview <- function(site_importance, site_profiles, site_regions, var
     hjust = 1, style = marquee::classic_style(align = "right", margin = marquee::trbl(0))
   )
   caption_site <- str_c(
-    "Data: DLR CropTypes V02 (Asam et al. 2022; Gessner et al. 2025), BGR (BÜK200/250, ",
-    "HÜK250, SQR1000), SoilGrids 2.0 (ISRIC), DWD, Hengl & Parente (2021), KIT."
+    "Data: DLR CropTypes V02 (Asam et al. 2022; Gessner et al. 2025), BGR (B\u00DCK200/250, ",
+    "H\u00DCK250, SQR1000), SoilGrids 2.0 (ISRIC), DWD, Hengl & Parente (2021), KIT."
   )
   sample_text <- str_glue(
     "{scales::label_comma()(definitions$site_sample_n)} random arable 10 m pixels, ",
-    "weighted by their years with a crop ({min(years)}–{max(years)})"
+    "weighted by their years with a crop ({min(years)}\u2013{max(years)})"
   )
   info <- variables |> select(variable = name, short, group, type)
   # class labels of categorical properties without their code (soil types)
@@ -71,7 +71,7 @@ plot_site_overview <- function(site_importance, site_profiles, site_regions, var
       crop_label = factor(crop_label, levels = rev(levels(crops$crop_label))),
       label = if_else(
         type == "numeric",
-        str_c(short, if_else(direction > 0, " ↑", " ↓")),
+        str_c(short, if_else(direction > 0, " \u2191", " \u2193")),
         str_c(short, ": ", class_label(variable, top_class))
       ),
       label = str_c(label, "\n", scales::label_number(accuracy = 0.01)(importance))
@@ -90,9 +90,9 @@ plot_site_overview <- function(site_importance, site_profiles, site_regions, var
       subtitle = str_glue(
         "Per crop the {n_rank} site properties whose distribution differs most from all ",
         "arable land, ranked (number: Hellinger distance, 0 = same as all arable land, ",
-        "1 = no overlap; darker = larger). ↑/↓: grown at higher/lower values; ",
+        "1 = no overlap; darker = larger). \u2191/\u2193: grown at higher/lower values; ",
         "categories: the most over-represented class. Of properties correlated by ",
-        "|r| ≥ {definitions$site_redundancy_r}, only the most distinctive is ranked. ",
+        "|r| \u2265 {definitions$site_redundancy_r}, only the most distinctive is ranked. ",
         "{sample_text}."
       ),
       caption = caption_site,
@@ -114,7 +114,7 @@ plot_site_overview <- function(site_importance, site_profiles, site_regions, var
     left_join(crops |> select(value, crop_label), by = "value") |>
     mutate(
       crop_label = as.character(crop_label),
-      variable_label = str_c("{", site_group_colours[group], " ■} ", short)
+      variable_label = str_c("{", site_group_colours[group], " \u25A0} ", short)
     )
   m <- shift |>
     select(crop_label, variable_label, shift) |>
@@ -122,8 +122,6 @@ plot_site_overview <- function(site_importance, site_profiles, site_regions, var
     column_to_rownames("crop_label") |>
     as.matrix()
   m[is.na(m)] <- 0
-  # shifts beyond +-1.5 IQR count as 1.5, so single extremes do not dominate
-  m <- pmin(pmax(m, -1.5), 1.5)
   hc_crops <- hclust(dist(m), method = "ward.D2")
   hc_vars <- hclust(dist(t(m)), method = "ward.D2")
 
@@ -136,11 +134,7 @@ plot_site_overview <- function(site_importance, site_profiles, site_regions, var
     ) |>
     ggplot(aes(variable_label, crop_label, fill = shift)) +
     geom_tile(colour = "white", linewidth = 0.4) +
-    scale_fill_gradientn(
-      colours = scico::scico(256, palette = definitions$field_palette_ratio),
-      limits = c(-1, 1), oob = scales::squish,
-      name = "Shift of the median\n(IQRs of all arable land)"
-    ) +
+    scale_fill_shift(definitions) +
     scale_x_discrete(expand = expansion(0)) +
     scale_y_discrete(expand = expansion(0)) +
     labs(x = NULL, y = NULL) +
@@ -173,8 +167,8 @@ plot_site_overview <- function(site_importance, site_profiles, site_regions, var
     plot_annotation(
       title = "Site niches of the crops",
       subtitle = str_glue(
-        "Shift of each crop's median site property from all arable land (as in the ",
-        "profiles), crops and properties ordered by similarity (dendrograms): crops ",
+        "Shift of each crop's median site property: its percentile on all arable land ",
+        "minus 50 (as in the profiles); crops and properties ordered by similarity (dendrograms): crops ",
         "with similar site preferences, and properties that separate the crops alike, ",
         "stand together. {sample_text}."
       ),
@@ -202,7 +196,7 @@ plot_site_overview <- function(site_importance, site_profiles, site_regions, var
     slice_max(abs(score), n = 3, by = region, with_ties = FALSE) |>
     arrange(region, desc(abs(score))) |>
     summarise(
-      name = str_flatten(str_c(short, if_else(score > 0, " ↑", " ↓")), " · "),
+      name = str_flatten(str_c(short, if_else(score > 0, " \u2191", " \u2193")), " \u00B7 "),
       .by = region
     ) |>
     left_join(
@@ -211,7 +205,7 @@ plot_site_overview <- function(site_importance, site_profiles, site_regions, var
     ) |>
     mutate(
       legend = str_c(region, ": ", name, " (", scales::label_percent(accuracy = 1)(base_share), ")"),
-      axis = str_c("{", region_colours[region], " ■} ", region)
+      axis = str_c("{", region_colours[region], " \u25A0} ", region)
     )
 
   # map: the most frequent region of the sample points per 2 km cell
