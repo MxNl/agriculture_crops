@@ -84,7 +84,10 @@ variable_groups <- function(table, variables, r_min, seed) {
     variables |>
       filter(type == "categorical") |>
       transmute(variable = name, group = str_c("c_", name))
-  )
+  ) |>
+    # non-site drivers (R/site_drivers.R): ranked like site properties, but
+    # not part of the site scores (site regions, expected crop shares)
+    mutate(driver = variable %in% variables$name[variables$source == "driver"])
 }
 
 compute_site_importance <- function(site_table, variables, definitions, legend_file) {
@@ -165,7 +168,7 @@ rank_site_properties <- function(importance, groups, n) {
 # without a value gets the median score 0)
 site_scores <- function(table, groups) {
   reps <- groups |>
-    filter(variable == representative, str_starts(group, "g")) |>
+    filter(variable == representative, str_starts(group, "g"), !driver) |>
     pull(variable)
   reps <- reps[map_lgl(reps, \(n) mean(!is.na(table[[n]])) >= 0.9)]
   map(reps, \(n) {

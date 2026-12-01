@@ -10,7 +10,8 @@
 
 # colours of the property groups
 site_group_colours <- c(
-  soil = "#A8754B", terrain = "#7D8A4E", climate = "#3F7FB5", hydrology = "#2E9C94"
+  soil = "#A8754B", terrain = "#7D8A4E", climate = "#3F7FB5", hydrology = "#2E9C94",
+  agriculture = "#9A6FB0"
 )
 
 # segments of a dendrogram (hclust): x = leaf positions 1..n in the order

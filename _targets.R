@@ -181,7 +181,19 @@ list(
     pattern = map(site_layer, site_variable),
     format = "file"
   ),
-  tar_target(site_table, build_site_table(site_values, site_layer, site_registry, site_sample, buek200_tables), format = "file"),
+  # non-site drivers (R/site_drivers.R): districts, biogas and processing
+  # plants; livestock follows once the Regionaldatenbank API is tested
+  tar_target(settings_site_drivers, pick_settings(definitions, c("crs_reference", "site_data_root", "driver_radius_km"))),
+  tar_target(driver_vg250, get_vg250(settings_site_drivers), format = "file"),
+  tar_target(driver_biogas, get_biogas_plants(settings_site_drivers, driver_vg250), format = "file"),
+  tar_target(driver_osm, get_osm_germany(settings_site_drivers), format = "file"),
+  tar_target(driver_plants, extract_processing_plants(driver_osm, settings_site_drivers), format = "file"),
+  tar_target(
+    driver_values,
+    extract_driver_values(site_sample, driver_biogas, driver_plants, NULL, driver_vg250, settings_site_drivers),
+    format = "file"
+  ),
+  tar_target(site_table, build_site_table(site_values, site_layer, site_registry, site_sample, buek200_tables, driver_values), format = "file"),
   # check of the site layers: downsampled previews (one per variable) on a map
   tar_target(
     site_layer_preview,

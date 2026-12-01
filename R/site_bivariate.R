@@ -92,7 +92,7 @@ plot_site_bivariate <- function(site_bivariate, variables, definitions, legend_f
     left_join(variables |> select(variable = name, short), by = "variable") |>
     arrange(desc(area)) |>
     mutate(label = fct_inorder(str_c(
-      class, "\nsite: ", short, if_else(direction > 0, " high", " low")
+      class, "\n", short, if_else(direction > 0, " high", " low")
     )))
 
   d <- bivariate |>
@@ -118,7 +118,7 @@ plot_site_bivariate <- function(site_bivariate, variables, definitions, legend_f
     scale_fill_manual(values = bivariate_colours) +
     scale_x_continuous(breaks = c(1, 3), labels = c("less", "more")) +
     scale_y_continuous(breaks = c(1, 3), labels = c("low", "high")) +
-    labs(x = "Preferred site \u2192", y = "Crop share \u2192") +
+    labs(x = "Preferred values \u2192", y = "Crop share \u2192") +
     coord_equal() +
     theme_charts() +
     theme(panel.grid = element_blank(), axis.title = element_text(size = rel(0.8)),
@@ -128,18 +128,18 @@ plot_site_bivariate <- function(site_bivariate, variables, definitions, legend_f
                      plot_layout(heights = c(1, 0.6, 1)))) +
     plot_layout(widths = c(1, 0.16)) +
     plot_annotation(
-      title = "Are the crops grown where their sites favour them?",
+      title = "Are the crops grown where their preferred conditions are?",
       subtitle = str_glue(
-        "Crop share against the crop's most distinctive site property (rank 1 of the ",
-        "numeric properties), per hexagon of {definitions$site_residual_hex_km2} km\u00B2; ",
-        "both in thirds of the arable land. The site axis points to the values the crop ",
-        "prefers (\"low\": the crop grows at lower values). Dark: crop and preferred site ",
-        "coincide; green: crop without its preferred site (other drivers); blue: ",
-        "preferred site without much of the crop."
+        "Crop share against the crop's most distinctive numeric property (rank 1 of the ",
+        "rank grid: a site property or a non-site driver), per hexagon of ",
+        "{definitions$site_residual_hex_km2} km\u00B2; both in thirds of the arable land. ",
+        "The property axis points to the values the crop prefers (\"low\": the crop grows ",
+        "at lower values). Dark: crop and preferred values coincide; green: crop without ",
+        "them (other drivers); blue: preferred values without much of the crop."
       ),
       caption = str_c(
         "Data: DLR CropTypes V02 (Asam et al. 2022; Gessner et al. 2025), BGR, SoilGrids 2.0 ",
-        "(ISRIC), DWD, Hengl & Parente (2021), KIT. Borders: Natural Earth."
+        "(ISRIC), DWD, Hengl & Parente (2021), KIT, MaStR, OpenStreetMap. Borders: Natural Earth."
       ),
       theme = theme_maps()
     )

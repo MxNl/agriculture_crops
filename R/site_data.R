@@ -129,7 +129,12 @@ site_variables <- function() {
     # attributes of the dominant soil (Leitboden) of the map unit
     "soil_type", "soil", "Soil type (B\u00DCK200, dominant soil)", "buek200", NA, 1,
     "groundwater_level", "hydrology", "Mean groundwater level (dm below surface)", "buek200", NA, 1,
-    "groundwater_class", "hydrology", "Groundwater level class (B\u00DCK200)", "buek200", NA, 1
+    "groundwater_class", "hydrology", "Groundwater level class (B\u00DCK200)", "buek200", NA, 1,
+    # non-site drivers (R/site_drivers.R): processing plants (OSM), biogas
+    # plants (MaStR)
+    "sugar_factory_distance", "agriculture", "Distance to a sugar factory (km)", "driver", NA, 1,
+    "starch_factory_distance", "agriculture", "Distance to a starch factory (km)", "driver", NA, 1,
+    "biogas_capacity", "agriculture", "Biogas capacity within 10 km (kW)", "driver", NA, 1
   ) |>
     mutate(
       # northness and eastness are stored as 0-200 for -1 to 1
@@ -176,12 +181,14 @@ site_short_names <- c(
   water_balance_summer = "Water bal. Jun\u2013Aug", recharge = "GW recharge",
   seepage = "Seepage", groundwater_level = "GW depth", groundwater_class = "GW class",
   rock_consolidation = "Rock", rock_geochemistry = "Rock chemistry",
-  aquifer_permeability = "Permeability", aquifer_cavity = "Aquifer"
+  aquifer_permeability = "Permeability", aquifer_cavity = "Aquifer",
+  sugar_factory_distance = "Sugar factory dist.", starch_factory_distance = "Starch factory dist.",
+  biogas_capacity = "Biogas nearby"
 )
 
 # the variables read from a layer (all but the derived ones)
 site_layer_variables <- function(variables) {
-  variables |> filter(!source %in% c("buek200", "attribute"))
+  variables |> filter(!source %in% c("buek200", "attribute", "driver"))
 }
 
 # full path of a variable's raster
@@ -443,7 +450,8 @@ path_site_table <- "results/site_table.parquet"
 # site_values and site_layers: one file per variable of
 # site_layer_variables(variables); the BUEK200 variables are derived from the
 # BUEK250 map unit, the attribute variables from the polygons of their key
-build_site_table <- function(site_values, site_layers, variables, site_sample, buek200_tables) {
+build_site_table <- function(site_values, site_layers, variables, site_sample, buek200_tables,
+                             driver_values) {
   table <- arrow::read_parquet(site_sample)
   layer_variables <- site_layer_variables(variables)
   for (i in seq_len(nrow(layer_variables))) {
@@ -452,6 +460,11 @@ build_site_table <- function(site_values, site_layers, variables, site_sample, b
   }
   table <- derive_buek200(table, buek200_tables)
   table <- derive_attributes(table, variables, site_layers)
+  # non-site drivers (R/site_drivers.R)
+  drivers <- arrow::read_parquet(driver_values)
+  for (n in setdiff(names(drivers), "point")) {
+    table[[n]] <- drivers[[n]][match(table$point, drivers$point)]
+  }
 
   # check: share of points without a value per variable (outside a source's
   # coverage, its nodata, or a wrong CRS); many missing values point to a

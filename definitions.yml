@@ -168,6 +168,8 @@ site_regions_k: 8
 site_types_k: 100
 site_residual_hex_km2: 100
 site_map_crops: 8
+# non-site drivers: radius (km) of the biogas capacity around a point
+driver_radius_km: 10
 
 # number of R processes the pipeline runs independent steps in (targets with
 # the package crew); 1 = one step after another. Each worker needs memory for

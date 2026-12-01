@@ -78,7 +78,7 @@ plot_site_profiles <- function(site_profiles, variables, category_labels, defini
   element_crops <- marquee::element_marquee(
     hjust = 1, style = marquee::classic_style(align = "right", margin = marquee::trbl(0))
   )
-  group_levels <- c("soil", "terrain", "climate", "hydrology")
+  group_levels <- c("soil", "terrain", "climate", "hydrology", "agriculture")
   variable_info <- variables |>
     # numeric variables with a profile (sparse ones are left out)
     filter(type == "numeric", name %in% profiles$variable) |>
