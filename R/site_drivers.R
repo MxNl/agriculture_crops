@@ -177,6 +177,10 @@ extract_processing_plants <- function(pbf, definitions) {
   )
   osmconf <- osmconf[file.exists(osmconf) & osmconf != "osmconf.ini"]
   if (length(osmconf) > 0) Sys.setenv(OSM_CONFIG_FILE = osmconf[1])
+  # the node index in memory (MB; GDAL's default of 100 MB spills the
+  # hundreds of millions of nodes of Germany to a temporary file on disk,
+  # which makes the pass take hours), compressed
+  Sys.setenv(OSM_MAX_TMPFILE_SIZE = 8000, OSM_COMPRESS_NODES = "YES")
 
   # candidates by name and tags (OGR SQL: ILIKE ignores case, LIKE does not
   # since GDAL 3.1); one pass over the file per layer
