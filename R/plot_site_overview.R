@@ -5,6 +5,8 @@
 #   ranked, with their importance
 # - plots/site_niches.png: shift of the medians (as site_profiles_shift.png)
 #   with crops and properties ordered by similarity (dendrograms)
+# - plots/site_profile_shapes.png: per crop (one row of panels) the shift of
+#   each property as a filled area around 0, a compact profile shape
 # - plots/site_regions.png: site regions of the arable land (map), their
 #   site properties and crop mix
 
@@ -179,6 +181,74 @@ plot_site_overview <- function(site_importance, site_profiles, site_regions, var
     )
   save_plot("plots/site_niches.png", plot_niches, width = 6 + 0.38 * ncol(m),
             height = 8 + 0.42 * nrow(m), dpi = 300, bg = "white")
+
+  # 2b. profile shapes: one panel per crop, the shift of each property as a
+  # filled area around 0 (one property per group of correlated ones)
+  theme_levels <- names(site_group_colours)
+  shape_vars <- groups |>
+    filter(variable == representative, str_starts(group, "g")) |>
+    select(variable) |>
+    left_join(info, by = "variable") |>
+    filter(variable %in% profiles$variable) |>
+    mutate(group = factor(group, levels = theme_levels)) |>
+    arrange(group, match(variable, variables$name)) |>
+    mutate(position = rev(seq_along(variable)))
+  shapes <- profiles |>
+    inner_join(shape_vars |> select(variable, position), by = "variable") |>
+    left_join(crops |> select(value, crop_label), by = "value") |>
+    mutate(crop_label = factor(crop_label, levels = levels(crops$crop_label))) |>
+    arrange(crop_label, position) |>
+    left_join(shape_vars |> select(variable, group), by = "variable")
+  # the area filled per theme; each piece extended to the midpoint to the
+  # next theme, so the pieces join
+  joints <- shapes |>
+    mutate(next_shift = lead(shift), next_group = lead(group), .by = crop_label) |>
+    filter(!is.na(next_group), next_group != group) |>
+    transmute(crop_label, position = position + 0.5, shift = (shift + next_shift) / 2,
+              group_a = group, group_b = next_group) |>
+    pivot_longer(c(group_a, group_b), values_to = "group") |>
+    select(-name)
+  areas <- bind_rows(shapes, joints) |>
+    arrange(crop_label, position)
+
+  plot_shapes <- shapes |>
+    ggplot(aes(y = position)) +
+    geom_vline(xintercept = 0, colour = "grey55", linewidth = 0.3) +
+    geom_ribbon(aes(xmin = 0, xmax = shift, fill = group), data = areas,
+                orientation = "y", alpha = 0.85) +
+    scale_fill_manual(values = site_group_colours, breaks = theme_levels,
+                      labels = str_to_sentence, name = NULL) +
+    geom_path(aes(x = shift), colour = "grey10", linewidth = 0.3) +
+    scale_x_continuous(limits = c(-0.4, 0.4), oob = scales::squish, breaks = c(-0.3, 0, 0.3),
+                       labels = c("\u221230", "0", "+30")) +
+    scale_y_continuous(breaks = shape_vars$position, labels = shape_vars$short,
+                       expand = expansion(0)) +
+    facet_wrap(~crop_label, nrow = 1) +
+    labs(
+      title = "Site profiles of the crops",
+      subtitle = str_glue(
+        "Shift of the crop's median site property: its percentile on all arable land minus ",
+        "50 (left: lower values than on average, right: higher). One property of each group of ",
+        "correlated ones. {sample_text}."
+      ),
+      caption = caption_site,
+      x = NULL,
+      y = NULL
+    ) +
+    theme_charts() +
+    theme(
+      panel.grid = element_blank(),
+      panel.spacing.x = unit(3, "pt"),
+      strip.text = marquee::element_marquee(
+        angle = 90, hjust = 0, style = marquee::classic_style(margin = marquee::trbl(0))
+      ),
+      axis.text.x = element_text(size = rel(0.6)),
+      axis.text.y = element_text(size = rel(0.75)),
+      legend.position = "bottom"
+    )
+  save_plot("plots/site_profile_shapes.png", plot_shapes,
+            width = 3 + 0.85 * nlevels(crops$crop_label), height = 4 + 0.22 * nrow(shape_vars),
+            dpi = 300, bg = "white")
 
   # 3. site regions ------------------------------------------------------------------------
   points <- arrow::read_parquet(site_regions[1]) |> filter(!is.na(region))
