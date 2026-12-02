@@ -170,7 +170,7 @@ site_short_names <- c(
   northness = "Northness", eastness = "Eastness", wetness_index = "Wetness index",
   terrain_position = "Terrain position", valley_bottom = "Valley bottom",
   stream_distance = "Stream distance", temperature = "Temperature",
-  growing_degree_days = "Degree days", frost_days = "Frost days", hot_days = "Hot days",
+  growing_degree_days = "Growing degree days", frost_days = "Frost days", hot_days = "Hot days",
   vegetation_begin = "Veg. period begin", vegetation_end = "Veg. period end",
   radiation = "Radiation", precipitation = "Precip. year",
   precipitation_sowing_autumn = "Precip. Sep\u2013Oct",

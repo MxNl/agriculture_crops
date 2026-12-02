@@ -1,4 +1,4 @@
-# DLR CropTypes maps of Germany (V02, 10 m): the legend and the yearly maps,
+# DLR CropTypes maps of Germany (version 2.1, 10 m, 2017-2025): the legend and the yearly maps,
 # downloaded into cache/croptypes_dlr/ and reprojected to the reference CRS
 # in data/ (targets legend_file and croptypes, one branch per year).
 #
@@ -12,7 +12,7 @@ download_croptypes_legend <- function() {
   dir.create(dir_croptypes_raw, showWarnings = FALSE, recursive = TRUE)
   if (!file.exists(path_legend)) {
     download.file(
-      file.path(url_croptypes, "LEGEND_CropTypes_V02.txt"),
+      file.path(url_croptypes, "LEGEND_CropTypes_v21.txt"),
       path_legend,
       mode = "wb"
     )
@@ -22,7 +22,7 @@ download_croptypes_legend <- function() {
 
 download_croptypes <- function(year) {
   dir.create(dir_croptypes_raw, showWarnings = FALSE, recursive = TRUE)
-  name <- str_glue("CROPTYPES_DE_P1Y_{year}_V02")
+  name <- str_glue("CROPTYPES_DE_P1Y_{year}_V021")
   path_raw <- file.path(dir_croptypes_raw, str_glue("{name}.tif"))
 
   # resume = TRUE continues interrupted downloads and is a no-op once complete
@@ -45,7 +45,7 @@ download_croptypes <- function(year) {
 prepare_croptypes <- function(year, crs_reference) {
   path_out <- file.path(
     "data",
-    str_glue("CROPTYPES_DE_P1Y_{year}_V02_epsg{crs_reference}.tif")
+    str_glue("CROPTYPES_DE_P1Y_{year}_V021_epsg{crs_reference}.tif")
   )
 
   # the download only when the reprojected map is missing

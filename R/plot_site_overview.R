@@ -50,7 +50,7 @@ plot_site_overview <- function(site_importance, site_profiles, site_regions, var
     hjust = 1, style = marquee::classic_style(align = "right", margin = marquee::trbl(0))
   )
   caption_site <- str_c(
-    "Data: DLR CropTypes V02 (Asam et al. 2022; Gessner et al. 2025), BGR (B\u00DCK200/250, ",
+    "Data: DLR CropTypes v2.1 (Asam et al. 2022; Gessner et al. 2025), BGR (B\u00DCK200/250, ",
     "H\u00DCK250, SQR1000), SoilGrids 2.0 (ISRIC), DWD, Hengl & Parente (2021), KIT."
   )
   sample_text <- str_glue(

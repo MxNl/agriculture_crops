@@ -129,7 +129,7 @@ plot_site_residuals <- function(site_residuals, definitions, legend_file, states
         "hexagons that the site types explain."
       ),
       caption = str_c(
-        "Data: DLR CropTypes V02 (Asam et al. 2022; Gessner et al. 2025), BGR, SoilGrids 2.0 ",
+        "Data: DLR CropTypes v2.1 (Asam et al. 2022; Gessner et al. 2025), BGR, SoilGrids 2.0 ",
         "(ISRIC), DWD, Hengl & Parente (2021), KIT. Borders: Natural Earth."
       )
     ) +

@@ -66,20 +66,20 @@ non_crop_values <- c(0L, 83L, 100L, 111L)
 permanent_crop_values <- c(90L, 110L)
 
 caption <- str_c(
-  "Data: DLR CropTypes V02 (Asam et al. 2022; Gessner et al. 2025), ",
+  "Data: DLR CropTypes v2.1 (Asam et al. 2022; Gessner et al. 2025), ",
   "CC BY 4.0. Borders: Natural Earth."
 )
 
 path_croptypes <- function(year) {
   file.path(
     "data",
-    str_glue("CROPTYPES_DE_P1Y_{year}_V02_epsg{definitions$crs_reference}.tif")
+    str_glue("CROPTYPES_DE_P1Y_{year}_V021_epsg{definitions$crs_reference}.tif")
   )
 }
 
 # legend: class names from the DLR legend file -------------------------------
 
-path_legend <- "cache/croptypes_dlr/LEGEND_CropTypes_V02.txt"
+path_legend <- "cache/croptypes_dlr/LEGEND_CropTypes_v21.txt"
 
 # DLR provides no colours. These follow the JRC EUCROPMAP palette, which uses
 # the USDA NASS Cropland Data Layer (CDL) colours; classes without an

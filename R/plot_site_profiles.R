@@ -58,7 +58,7 @@ plot_site_profiles <- function(site_profiles, variables, category_labels, defini
   categories <- arrow::read_parquet(site_profiles[3])
 
   caption_site <- str_c(
-    "Data: DLR CropTypes V02 (Asam et al. 2022; Gessner et al. 2025), BGR (B\u00DCK200/250, H\u00DCK250, SQR1000), ",
+    "Data: DLR CropTypes v2.1 (Asam et al. 2022; Gessner et al. 2025), BGR (B\u00DCK200/250, H\u00DCK250, SQR1000), ",
     "SoilGrids 2.0 (ISRIC), DWD, Hengl & Parente (2021), KIT."
   )
   sample_text <- str_glue(

@@ -12,7 +12,7 @@
 # Facet labels are filled with the crop's legend colour so a crop can be
 # followed across years and ranks.
 #
-# Data: DLR CropTypes V02 (10 m), reprojected in R/croptypes.R. Target
+# Data: DLR CropTypes v2.1 (10 m), reprojected in R/croptypes.R. Target
 # plots_top_crops; returns the paths of the plots.
 
 # croptypes_files and pixel_count_files: the targets this step reads (by

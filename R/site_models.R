@@ -217,7 +217,7 @@ plot_site_models <- function(model_files, variables, definitions, legend_file) {
     hjust = 1, style = marquee::classic_style(align = "right", margin = marquee::trbl(0))
   )
   caption_models <- str_c(
-    "Data: DLR CropTypes V02 (Asam et al. 2022; Gessner et al. 2025), BGR, SoilGrids 2.0 ",
+    "Data: DLR CropTypes v2.1 (Asam et al. 2022; Gessner et al. 2025), BGR, SoilGrids 2.0 ",
     "(ISRIC), DWD, Hengl & Parente (2021), KIT, MaStR, OpenStreetMap, Regionaldatenbank."
   )
   sample_text <- str_glue(

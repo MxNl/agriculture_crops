@@ -3,7 +3,7 @@
 # (target site_profiles; plots in target plots_site_profiles).
 #
 # Each sample point counts for a crop with the number of years it grew the
-# crop (2017-2024), and for the baseline, all arable land, with its number of
+# crop (all years), and for the baseline, all arable land, with its number of
 # years with an arable crop; so crop rotation is averaged out and the
 # profiles are proportional to the crop area.
 #

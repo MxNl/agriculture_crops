@@ -1,6 +1,7 @@
 crs_reference: 25832
 
-# DLR CropTypes years to download, reproject and plot (2017-2024 available)
+# DLR CropTypes years to download, reproject and plot (version 2.1:
+# 2017-2025 available)
 years:
   - 2017
   - 2018
@@ -10,13 +11,14 @@ years:
   - 2022
   - 2023
   - 2024
+  - 2025
 
 # years shown as rows of maps in the grid plot (subset of years); the rank
 # chart next to the grid always shows all years
 grid_years:
   - 2017
-  - 2020
-  - 2024
+  - 2021
+  - 2025
 
 # total area of Germany in km² (Destatis, as of 31.12.2023, published in the
 # UBA table "Fläche und Bevölkerung"); the DLR raster cannot provide it because
@@ -40,7 +42,7 @@ change_top_n: 6
 # inclusive year ranges compared in the period change maps
 change_periods:
   first: [2017, 2020]
-  second: [2021, 2024]
+  second: [2021, 2025]
 
 # field sizes ------------------------------------------------------------------
 
