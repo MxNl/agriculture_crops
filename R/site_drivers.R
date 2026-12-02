@@ -258,11 +258,19 @@ livestock_table_file <- function(definitions) {
 # Writes results/livestock_density.csv (ags, livestock_density); returns the
 # path
 prepare_livestock <- function(path_csv, vg250) {
-  rows <- read_lines(path_csv, locale = locale(encoding = "windows-1252")) |>
-    str_split(";")
-  header <- rows[[which(map_lgl(rows, \(r) "Viehbestand" %in% str_trim(r)))[1]]] |> str_trim()
-  col_lf <- match("Landwirtschaftlich genutzte Fläche", header)
+  lines <- read_lines(path_csv, locale = locale(encoding = "windows-1252"))
+  # (exports in UTF-8 read as such)
+  if (all(validUTF8(read_lines(path_csv)))) lines <- read_lines(path_csv)
+  rows <- lines |>
+    str_remove_all("\"") |>
+    str_split(";") |>
+    map(str_trim)
+  header <- rows[[which(map_lgl(rows, \(r) "Viehbestand" %in% r))[1]]]
+  col_lf <- which(str_detect(header, "^Landwirtschaftlich genutzte Fl"))[1]
   col_gv <- match("Viehbestand", header)
+  if (is.na(col_lf) || is.na(col_gv)) {
+    stop("Livestock table: columns not found in the header: ", str_flatten(header, " | "))
+  }
   number <- \(x) as.numeric(if_else(str_trim(x) == "-", "0", na_if(str_trim(x), ".")))
   # (with a name, unlike e.g. the line of the census year above the header)
   districts <- keep(rows, \(r) str_detect(str_trim(r[1]), "^\\d{4,5}$") && length(r) >= col_gv &&
