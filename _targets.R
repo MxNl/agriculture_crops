@@ -227,6 +227,28 @@ list(
     compute_site_regions(site_table, site_importance, site_registry, settings_site_overview, legend_file),
     format = "file"
   ),
+  # models of the crop locations (R/site_models.R): one branch per crop
+  tar_target(settings_site_models, pick_settings(definitions, c(
+    "years", "site_sample_seed", "site_map_crops", "site_model_n", "site_model_block_km",
+    "site_model_folds", "site_model_threads"
+  ))),
+  tar_target(
+    model_data,
+    prepare_model_data(site_table, site_importance, site_registry, settings_site_models, legend_file),
+    format = "file"
+  ),
+  tar_target(model_crop_values, model_crops(model_data)),
+  tar_target(
+    model_crop,
+    fit_crop_models(model_data, model_crop_values, settings_site_models),
+    pattern = map(model_crop_values),
+    format = "file"
+  ),
+  tar_target(
+    plots_site_models,
+    plot_site_models(model_crop, site_registry, definitions, legend_file),
+    format = "file"
+  ),
   # crop shares compared with what the sites suggest (R/site_residuals.R)
   tar_target(
     site_residuals,

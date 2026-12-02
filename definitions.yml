@@ -168,6 +168,13 @@ site_regions_k: 8
 site_types_k: 100
 site_residual_hex_km2: 100
 site_map_crops: 8
+# models of the crop locations (GAM, random forest): number of sample points,
+# spatial cross-validation (block size in km, number of folds), threads per
+# model (several crops run in parallel in the workers)
+site_model_n: 200000
+site_model_block_km: 50
+site_model_folds: 5
+site_model_threads: 4
 # non-site drivers: radius (km) of the biogas capacity around a point
 driver_radius_km: 10
 

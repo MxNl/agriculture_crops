@@ -1,0 +1,318 @@
+# Models of the crop locations from the site properties and non-site drivers
+# (targets model_data, model_crop, model_results; plots in plots_site_models).
+#
+# Per crop (the site_map_crops largest): the share of years with the crop at
+# a sample point (crop years / arable years, binomial), from one property
+# per group of correlated ones (R/site_overview.R), the drivers and the
+# categorical properties, on a random subsample of site_model_n points.
+#
+# - GAM (mgcv::bam, binomial, one smooth per numeric property): response
+#   curves, and the SHAP value of each property: in an additive model it is
+#   exactly the property's centred term (link scale), so the mean |SHAP|
+#   ranks the properties
+# - random forest (ranger, regression of the share, weighted by the arable
+#   years): permutation importance, as a check without the additive form
+# - spatial block cross-validation: blocks of site_model_block_km assigned
+#   to site_model_folds folds; R^2 of the shares on the held-out blocks
+#
+# - results/models/model_data.parquet; results/models/crop_<value>.rds per crop
+
+# model data --------------------------------------------------------------------------
+
+prepare_model_data <- function(site_table, site_importance, variables, definitions,
+                               legend_file) {
+  use_context(definitions, legend_file)
+  table <- arrow::read_parquet(site_table)
+  groups <- arrow::read_parquet(site_importance[2])
+  weights <- site_weights(table)
+  arable <- which(weights$base > 0)
+  set.seed(definitions$site_sample_seed)
+  rows <- if (length(arable) > definitions$site_model_n) {
+    sort(sample(arable, definitions$site_model_n))
+  } else {
+    arable
+  }
+
+  # predictors: the numeric group representatives with values at >= 50 % of
+  # the points (the rest: median), the categorical properties (classes with
+  # < 1 % of the points: "other", missing: "missing")
+  numeric <- groups |>
+    filter(variable == representative, str_starts(group, "g")) |>
+    pull(variable)
+  numeric <- numeric[map_lgl(numeric, \(n) mean(!is.na(table[[n]])) >= 0.5)]
+  categorical <- variables |>
+    filter(type == "categorical", name %in% names(table)) |>
+    pull(name)
+
+  data <- tibble(point = table$point[rows], x = table$x[rows], y = table$y[rows],
+                 arable_years = weights$base[rows])
+  for (n in numeric) {
+    v <- table[[n]][rows]
+    data[[n]] <- replace_na(v, median(v, na.rm = TRUE))
+  }
+  for (n in categorical) {
+    data[[n]] <- table[[n]][rows] |>
+      replace_na("missing") |>
+      fct_lump_prop(0.01, other_level = "other") |>
+      as.character()
+  }
+  crop_area <- map_dbl(weights$crops, sum)
+  crops <- names(sort(crop_area, decreasing = TRUE))[seq_len(min(
+    definitions$site_map_crops, length(crop_area)
+  ))]
+  for (v in crops) data[[str_c("crop_", v)]] <- weights$crops[[v]][rows]
+
+  # spatial blocks for the cross-validation
+  block_m <- definitions$site_model_block_km * 1000
+  block <- str_c(floor(data$x / block_m), "_", floor(data$y / block_m))
+  blocks <- unique(block)
+  set.seed(definitions$site_sample_seed)
+  fold_of <- set_names(sample(rep_len(seq_len(definitions$site_model_folds), length(blocks))),
+                       blocks)
+  data$fold <- as.integer(fold_of[block])
+
+  dir.create("results/models", showWarnings = FALSE, recursive = TRUE)
+  path <- "results/models/model_data.parquet"
+  arrow::write_parquet(data, path)
+  path
+}
+
+# the crops of the model data (target model_crops)
+model_crops <- function(model_data) {
+  names <- names(arrow::open_dataset(model_data))
+  as.integer(str_remove(names[str_starts(names, "crop_")], "crop_"))
+}
+
+# models of one crop ---------------------------------------------------------------------
+
+# predictor columns of the model data
+model_predictors <- function(data) {
+  setdiff(names(data), c("point", "x", "y", "arable_years", "fold",
+                         names(data)[str_starts(names(data), "crop_")]))
+}
+
+fit_gam <- function(data, crop_col, numeric, categorical, threads) {
+  terms <- c(str_glue("s({numeric}, k = 6, bs = 'cr')"), categorical)
+  formula <- as.formula(str_c(
+    "cbind(", crop_col, ", arable_years - ", crop_col, ") ~ ", str_flatten(terms, " + ")
+  ))
+  mgcv::bam(formula, data = data, family = binomial(), discrete = TRUE, nthreads = threads)
+}
+
+fit_forest <- function(data, crop_col, predictors, threads, importance = "none") {
+  ranger::ranger(
+    x = as.data.frame(data[predictors]), y = data[[crop_col]] / data$arable_years,
+    case.weights = data$arable_years, num.trees = 300, min.node.size = 50,
+    importance = importance, num.threads = threads, seed = 1
+  )
+}
+
+# weighted R^2 of predicted shares
+weighted_r2 <- function(observed, predicted, w) {
+  1 - sum(w * (observed - predicted)^2) / sum(w * (observed - weighted.mean(observed, w))^2)
+}
+
+fit_crop_models <- function(model_data, crop, definitions) {
+  data <- arrow::read_parquet(model_data) |>
+    mutate(across(where(is.character), as.factor))
+  crop_col <- str_c("crop_", crop)
+  predictors <- model_predictors(data)
+  numeric <- predictors[map_lgl(predictors, \(n) is.numeric(data[[n]]))]
+  categorical <- setdiff(predictors, numeric)
+  # categorical properties with one class only cannot enter the GAM
+  categorical <- categorical[map_lgl(categorical, \(n) n_distinct(data[[n]]) > 1)]
+  threads <- definitions$site_model_threads
+  share <- data[[crop_col]] / data$arable_years
+
+  # spatial block cross-validation
+  cv <- map(sort(unique(data$fold)), \(k) {
+    train <- data$fold != k
+    test <- data[!train, ]
+    gam <- fit_gam(data[train, ], crop_col, numeric, categorical, threads)
+    forest <- fit_forest(data[train, ], crop_col, predictors, threads)
+    tibble(
+      fold = k,
+      gam = predict(gam, test, type = "response"),
+      forest = predict(forest, as.data.frame(test[predictors]))$predictions,
+      observed = share[!train], w = test$arable_years
+    )
+  }) |>
+    list_rbind()
+  performance <- tibble(
+    value = crop,
+    r2_gam = weighted_r2(cv$observed, cv$gam, cv$w),
+    r2_forest = weighted_r2(cv$observed, cv$forest, cv$w)
+  )
+
+  # final models on all points
+  gam <- fit_gam(data, crop_col, numeric, categorical, threads)
+  forest <- fit_forest(data, crop_col, predictors, threads, importance = "permutation")
+
+  # GAM SHAP values: the centred terms (link scale); a categorical property
+  # is one term
+  terms <- predict(gam, type = "terms")
+  term_names <- str_remove_all(colnames(terms), "^s\\(|\\)$")
+  importance <- tibble(
+    value = crop,
+    variable = term_names,
+    shap = colMeans(abs(sweep(terms, 2, colMeans(terms))))
+  ) |>
+    full_join(
+      tibble(variable = names(forest$variable.importance),
+             permutation = pmax(forest$variable.importance, 0)),
+      by = "variable"
+    ) |>
+    mutate(value = crop)
+
+  # response curves of the numeric properties: the share of years with the
+  # crop over the 2nd-98th percentile, the other properties at their median
+  # or most frequent class
+  typical <- data[1, predictors]
+  for (n in numeric) typical[[n]] <- median(data[[n]])
+  for (n in categorical) typical[[n]] <- factor(names(which.max(table(data[[n]]))),
+                                                levels = levels(data[[n]]))
+  curves <- map(numeric, \(n) {
+    grid <- seq(quantile(data[[n]], 0.02), quantile(data[[n]], 0.98), length.out = 40)
+    new <- typical[rep(1, length(grid)), ]
+    new[[n]] <- grid
+    tibble(value = crop, variable = n, x = grid,
+           share = as.numeric(predict(gam, new, type = "response")))
+  }) |>
+    list_rbind()
+
+  path <- str_glue("results/models/crop_{crop}.rds")
+  saveRDS(list(performance = performance, importance = importance, curves = curves,
+               national = weighted.mean(share, data$arable_years)), path)
+  message(str_glue("{format(Sys.time(), '%H:%M')} models of crop {crop}: ",
+                   "R2 GAM {round(performance$r2_gam, 2)}, forest {round(performance$r2_forest, 2)}"))
+  path
+}
+
+# plots ------------------------------------------------------------------------------------
+
+plot_site_models <- function(model_files, variables, definitions, legend_file) {
+  use_context(definitions, legend_file)
+  start_plot_log()
+  results <- map(model_files, readRDS)
+  performance <- map(results, "performance") |> list_rbind()
+  importance <- map(results, "importance") |> list_rbind()
+  curves <- map(results, "curves") |> list_rbind()
+  national <- tibble(value = performance$value, national = map_dbl(results, "national"))
+
+  info <- variables |> select(variable = name, short, group)
+  theme_levels <- names(site_group_colours)
+  crops <- importance |>
+    summarise(weight = 1, .by = value) |>
+    left_join(legend |> select(value, class, colour), by = "value") |>
+    left_join(performance, by = "value") |>
+    mutate(crop_label = str_c(
+      "{", colour, " ■} ", class, " (R² ",
+      scales::label_number(accuracy = 0.01)(r2_gam), " / ",
+      scales::label_number(accuracy = 0.01)(r2_forest), ")"
+    ))
+  # crops in the order of the files (largest first)
+  crops <- crops[match(performance$value, crops$value), ] |>
+    mutate(crop_label = factor(crop_label, levels = rev(crop_label)))
+  element_crops <- marquee::element_marquee(
+    hjust = 1, style = marquee::classic_style(align = "right", margin = marquee::trbl(0))
+  )
+  caption_models <- str_c(
+    "Data: DLR CropTypes V02 (Asam et al. 2022; Gessner et al. 2025), BGR, SoilGrids 2.0 ",
+    "(ISRIC), DWD, Hengl & Parente (2021), KIT, MaStR, OpenStreetMap, Regionaldatenbank."
+  )
+  sample_text <- str_glue(
+    "{scales::label_comma()(definitions$site_model_n)} random arable sample points; ",
+    "R²: GAM / random forest, spatial cross-validation ({definitions$site_model_folds} ",
+    "folds of {definitions$site_model_block_km} km blocks)"
+  )
+
+  # 1. importance: share of the crop's total, GAM SHAP and forest permutation
+  imp <- importance |>
+    pivot_longer(c(shap, permutation), names_to = "method", values_to = "score") |>
+    mutate(score = score / sum(score, na.rm = TRUE), .by = c(value, method)) |>
+    left_join(info, by = "variable") |>
+    left_join(crops |> select(value, crop_label), by = "value") |>
+    mutate(
+      group = factor(group, levels = theme_levels),
+      method = factor(method, levels = c("shap", "permutation"),
+                      labels = c("GAM: mean |SHAP|", "Random forest: permutation"))
+    ) |>
+    # (a property a model could not use, e.g. a class shared by all points)
+    filter(!is.na(short), !is.na(score))
+  order_vars <- imp |>
+    summarise(score = mean(score, na.rm = TRUE), .by = c(short, group)) |>
+    arrange(group, desc(score)) |>
+    pull(short)
+
+  plot_importance <- imp |>
+    mutate(short = factor(short, levels = order_vars)) |>
+    ggplot(aes(short, crop_label, fill = score)) +
+    geom_tile(colour = "white", linewidth = 0.4) +
+    geom_text(aes(label = if_else(score >= 0.1, scales::label_percent(accuracy = 1)(score), "")),
+              size = 2.6, colour = "white") +
+    scale_fill_gradientn(colours = scico::scico(256, palette = "lapaz", direction = -1),
+                         limits = c(0, 0.4), oob = scales::squish,
+                         labels = scales::label_percent(), name = "Share of the crop's importance") +
+    scale_x_discrete(position = "top") +
+    facet_wrap(~method, ncol = 1) +
+    labs(
+      title = "Which properties explain where the crops are grown?",
+      subtitle = str_glue(
+        "Importance of each site property and driver in models of the share of years with ",
+        "the crop, as a share of the crop's total. GAM: mean absolute SHAP value (the ",
+        "centred term of the property); random forest: permutation importance. {sample_text}."
+      ),
+      caption = caption_models, x = NULL, y = NULL
+    ) +
+    theme_charts() +
+    theme(
+      panel.grid = element_blank(),
+      axis.text.y.left = element_crops,
+      axis.text.x.top = element_text(angle = 90, hjust = 0, vjust = 0.5, size = rel(0.8)),
+      strip.text = element_text(face = "bold"),
+      legend.position = "bottom",
+      legend.key.width = unit(2.5, "cm"),
+      legend.title.position = "top"
+    )
+  save_plot("plots/site_models_importance.png", plot_importance,
+            width = 5 + 0.38 * length(order_vars), height = 5 + 0.9 * nrow(crops),
+            dpi = 300, bg = "white")
+
+  # 2. response curves of the 4 most important numeric properties per crop
+  top <- importance |>
+    filter(variable %in% curves$variable) |>
+    slice_max(shap, n = 4, by = value, with_ties = FALSE) |>
+    mutate(rank = row_number(), .by = value)
+  d <- curves |>
+    inner_join(top |> select(value, variable, rank), by = c("value", "variable")) |>
+    left_join(info, by = "variable") |>
+    left_join(legend |> select(value, class, colour), by = "value") |>
+    left_join(national, by = "value") |>
+    mutate(
+      panel = str_c(class, ": ", short),
+      panel = factor(panel, levels = unique(panel[order(match(value, performance$value), rank)]))
+    )
+  plot_curves <- d |>
+    ggplot(aes(x, share)) +
+    geom_hline(aes(yintercept = national), linetype = "dashed", colour = "grey50",
+               linewidth = 0.3) +
+    geom_line(aes(colour = colour), linewidth = 0.9) +
+    scale_colour_identity() +
+    scale_y_continuous(labels = scales::label_percent(accuracy = 1), limits = c(0, NA)) +
+    facet_wrap(~panel, ncol = 4, scales = "free") +
+    labs(
+      title = "How the crop share changes along its most important properties",
+      subtitle = str_glue(
+        "GAM response curves: share of years with the crop along each of the crop's four most ",
+        "important properties (2nd to 98th percentile), the others at their median; dashed: ",
+        "the crop's share on all arable land. {sample_text}."
+      ),
+      caption = caption_models, x = NULL, y = "Share of years with the crop"
+    ) +
+    theme_charts() +
+    theme(strip.text = element_text(face = "bold", size = rel(0.75)))
+  save_plot("plots/site_models_curves.png", plot_curves, width = 16,
+            height = 2.5 + 3 * ceiling(nlevels(d$panel) / 4), dpi = 300, bg = "white")
+
+  logged_plots()
+}

@@ -41,6 +41,7 @@ when the record was written.
 - [19. Descriptive site profiles: shifts and selection ratios](0019-descriptive-site-profiles.md)
 - [20. Overview of the site profiles: importance ranking and site regions](0020-site-overview-importance-regions.md)
 - [21. Non-site drivers: processing plants, biogas plants, livestock](0021-non-site-drivers.md)
+- [22. Models of the crop locations: GAM and random forest](0022-models-of-crop-locations.md)
 
 ## Workflow
 

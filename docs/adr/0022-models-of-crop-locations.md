@@ -1,0 +1,47 @@
+# 22. Models of the crop locations: GAM and random forest
+
+- Status: accepted
+- Date: 2026-12-02
+- Code: `R/site_models.R`
+
+## Context
+
+The descriptive profiles (ADR 19, 20) show each property on its own; many
+are correlated, and the non-site drivers (ADR 21) overlap with them. To
+choose the properties that define the strata of the field-site selection,
+the joint effect of all properties per crop is needed, in a form experts can
+follow.
+
+## Decision
+
+- Per crop (the `site_map_crops` largest): the share of years with the crop
+  at a sample point (crop years / arable years), on a random subsample of
+  `site_model_n` (200,000) arable points.
+- Predictors: one numeric property per group of correlated ones (ADR 20),
+  the drivers, the categorical properties (classes < 1 % as "other",
+  missing values as "missing"; numeric gaps filled with the median).
+- GAM (`mgcv::bam`, binomial, one smooth per numeric property, k = 6):
+  response curves, and SHAP values: in an additive model the SHAP value of
+  a property is exactly its centred term (link scale), so the mean |SHAP|
+  ranks the properties without an approximation.
+- Random forest (`ranger`, regression of the share weighted by the arable
+  years, 300 trees): permutation importance, as a check that does not
+  assume additive effects. Model-agnostic SHAP for the forest (kernelshap)
+  was left out: for about 30 properties it takes hours per crop.
+- Spatial block cross-validation: blocks of `site_model_block_km` (50 km)
+  in `site_model_folds` (5) folds; the weighted R² of the shares on the
+  held-out blocks for both models.
+- Plots: importance per crop and property (share of the crop's total, both
+  models), and the GAM response curves of each crop's four most important
+  numeric properties.
+
+## Consequences
+
+- The R² describes single points, whose crop in a given year depends much
+  on rotation and the farm; low values are expected even where a property
+  clearly shifts the crop share.
+- Importances depend on the representative chosen per group; a high value
+  for e.g. temperature stands for its whole group (degree days, hot days).
+- Effects are associations; the drivers reduce but do not remove regional
+  confounding.
+- Needs the R packages mgcv (part of R) and ranger.
