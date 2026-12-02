@@ -35,6 +35,18 @@ download_croptypes <- function(year) {
   if (!status$success) {
     stop("Download failed for ", year, ": ", status$error)
   }
+  # an error page of a server or proxy instead of the map, or a broken file:
+  # deleted, so the next run downloads it again
+  map <- tryCatch(rast(path_raw), error = \(e) NULL)
+  if (is.null(map) || nrow(map) < 1e4) {
+    size <- file.size(path_raw)
+    start <- rawToChar(readBin(path_raw, "raw", 200)[readBin(path_raw, "raw", 200) != 0])
+    unlink(path_raw)
+    stop(str_glue(
+      "The download for {year} is no valid map (HTTP {status$status_code}, {size} bytes), ",
+      "deleted. It starts with: {str_squish(start)}"
+    ))
+  }
 
   path_raw
 }

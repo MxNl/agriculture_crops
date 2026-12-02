@@ -36,13 +36,29 @@ prepare_model_data <- function(site_table, site_importance, variables, definitio
   # predictors: the numeric group representatives with values at >= 50 % of
   # the points (the rest: median), the categorical properties (classes with
   # < 1 % of the points: "other", missing: "missing")
-  numeric <- groups |>
-    filter(variable == representative, str_starts(group, "g")) |>
+  # numeric properties: regrouped more strictly than in the descriptive
+  # overview (|r| >= site_model_redundancy_r), as correlated predictors split
+  # their joint effect arbitrarily, into opposite curves; per group the
+  # property most distinctive on average (site_importance)
+  importance <- arrow::read_parquet(site_importance[1]) |>
+    summarise(mean_importance = weighted.mean(importance, weight), .by = variable)
+  candidates <- variables |>
+    filter(type == "numeric", name %in% groups$variable) |>
+    filter(map_lgl(name, \(n) mean(!is.na(table[[n]])) >= 0.5))
+  numeric <- variable_groups(table, candidates, definitions$site_model_redundancy_r,
+                             definitions$site_sample_seed) |>
+    filter(str_starts(group, "g")) |>
+    left_join(importance, by = "variable") |>
+    slice_max(mean_importance, n = 1, by = group, with_ties = FALSE) |>
     pull(variable)
-  numeric <- numeric[map_lgl(numeric, \(n) mean(!is.na(table[[n]])) >= 0.5)]
+  message("Model predictors (numeric): ", str_flatten_comma(numeric))
+
+  # categorical properties: of two nearly identical ones (Cramer's V >= 0.8)
+  # the one with more classes
   categorical <- variables |>
     filter(type == "categorical", name %in% names(table)) |>
     pull(name)
+  categorical <- drop_redundant_categories(table[arable, categorical], 0.8)
 
   data <- tibble(point = table$point[rows], x = table$x[rows], y = table$y[rows],
                  arable_years = weights$base[rows])
@@ -91,8 +107,36 @@ model_predictors <- function(data) {
                          names(data)[str_starts(names(data), "crop_")]))
 }
 
+# Cramer's V of two categorical vectors
+cramers_v <- function(a, b) {
+  tab <- table(a, b)
+  # (a property with one class only is redundant with nothing)
+  if (min(dim(tab)) < 2) return(0)
+  chi2 <- suppressWarnings(chisq.test(tab, correct = FALSE)$statistic)
+  as.numeric(sqrt(chi2 / (sum(tab) * (min(dim(tab)) - 1))))
+}
+
+# names of the columns of a table of categorical properties, without those
+# nearly identical (Cramer's V >= v_max) to one with more classes
+drop_redundant_categories <- function(categories, v_max) {
+  set.seed(1)
+  rows <- sample(nrow(categories), min(nrow(categories), 2e5))
+  d <- map(categories, \(x) replace_na(as.character(x), "missing")[rows])
+  keep <- names(d)[order(-map_int(d, n_distinct))]
+  for (n in rev(keep)) {
+    others <- setdiff(keep, n)
+    if (any(map_dbl(others, \(o) cramers_v(d[[n]], d[[o]])) >= v_max)) {
+      message("Model predictors: ", n, " left out, nearly identical to another category")
+      keep <- others
+    }
+  }
+  intersect(names(d), keep)
+}
+
 fit_gam <- function(data, crop_col, numeric, categorical, threads) {
-  terms <- c(str_glue("s({numeric}, k = 6, bs = 'cr')"), categorical)
+  # categorical properties as random effects: shrunk, so a class cannot take
+  # an extreme value against a correlated property
+  terms <- c(str_glue("s({numeric}, k = 6, bs = 'cr')"), str_glue("s({categorical}, bs = 're')"))
   formula <- as.formula(str_c(
     "cbind(", crop_col, ", arable_years - ", crop_col, ") ~ ", str_flatten(terms, " + ")
   ))

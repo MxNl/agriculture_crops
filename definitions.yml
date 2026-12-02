@@ -183,6 +183,9 @@ site_model_n: 200000
 site_model_block_km: 50
 site_model_folds: 5
 site_model_threads: 4
+# properties correlated more strongly than this (|Spearman r|) enter the
+# models as one (stricter than site_redundancy_r of the descriptive overview)
+site_model_redundancy_r: 0.6
 # non-site drivers: radius (km) of the biogas capacity around a point
 driver_radius_km: 10
 

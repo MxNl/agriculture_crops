@@ -17,10 +17,18 @@ follow.
 - Per crop (the `site_map_crops` largest): the share of years with the crop
   at a sample point (crop years / arable years), on a random subsample of
   `site_model_n` (200,000) arable points.
-- Predictors: one numeric property per group of correlated ones (ADR 20),
-  the drivers, the categorical properties (classes < 1 % as "other",
-  missing values as "missing"; numeric gaps filled with the median).
-- GAM (`mgcv::bam`, binomial, one smooth per numeric property, k = 6):
+- Predictors: one numeric property per group of properties correlated by
+  |Spearman r| ≥ `site_model_redundancy_r` (0.6; the most distinctive of
+  the group), the drivers, the categorical properties (classes < 1 % as
+  "other", missing values as "missing"; numeric gaps filled with the
+  median). Of two nearly identical categorical properties (Cramér's V ≥
+  0.8, e.g. rock consolidation and aquifer type) only the one with more
+  classes. A first version used the 0.8 groups of the overview: correlated
+  predictors (temperature, growing degree days, frost days) then split
+  their joint effect into opposite curves, and two identical categories got
+  large opposite effects.
+- GAM (`mgcv::bam`, binomial, one smooth per numeric property, k = 6;
+  categorical properties as random effects, i.e. shrunk):
   response curves, and SHAP values: in an additive model the SHAP value of
   a property is exactly its centred term (link scale), so the mean |SHAP|
   ranks the properties without an approximation.
