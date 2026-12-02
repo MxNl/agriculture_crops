@@ -412,14 +412,16 @@ plot_crop_change <- function(change_stats, pixel_count_files, definitions, legen
 
   plot_rotation <- rotation |>
     ggplot(aes(axis1 = from, axis2 = to, y = area_km2)) +
-    geom_flow(aes(fill = from), width = 1 / 4, alpha = 0.6) +
+    # discern = FALSE: a crop on both axes is one stratum (as by default,
+    # without ggalluvial's warning about it)
+    geom_flow(aes(fill = from), width = 1 / 4, alpha = 0.6, discern = FALSE) +
     geom_stratum(
       aes(fill = after_stat(stratum)),
-      width = 1 / 4, colour = "white", linewidth = 0.8
+      width = 1 / 4, colour = "white", linewidth = 0.8, discern = FALSE
     ) +
     geom_text(
       aes(label = after_stat(stratum), colour = after_stat(stratum)),
-      stat = "stratum",
+      stat = "stratum", discern = FALSE,
       size = 3.6,
       fontface = "bold"
     ) +
@@ -427,7 +429,7 @@ plot_crop_change <- function(change_stats, pixel_count_files, definitions, legen
     # share of each crop's area per follow-up crop, at the start of the flow
     geom_text(
       aes(label = stage(flow_label, after_stat = if_else(flow == "from", label, ""))),
-      stat = "flow",
+      stat = "flow", discern = FALSE,
       hjust = 0,
       nudge_x = 1 / 8 + 0.02,
       size = 3.1

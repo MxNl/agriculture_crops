@@ -42,10 +42,8 @@ compute_site_residuals <- function(site_table, site_importance, definitions, leg
   scores <- site_scores(table, groups)
   arable <- weights$base > 0
 
-  set.seed(definitions$site_sample_seed)
-  fit <- kmeans(as.matrix(scores[arable, ]), centers = definitions$site_types_k,
-                nstart = 3, iter.max = 200, algorithm = "MacQueen")
-  type <- fit$cluster
+  type <- kmeans_large(as.matrix(scores[arable, ]), definitions$site_types_k,
+                       definitions$site_sample_seed)
   base <- weights$base[arable]
   base_type <- tapply(base, type, sum)
 
@@ -105,7 +103,9 @@ plot_site_residuals <- function(site_residuals, definitions, legend_file, states
 
   d <- residuals |>
     filter(points >= min_points) |>
-    mutate(ratio = observed / expected) |>
+    # (a hexagon without the crop: ratio 0, shown as the lowest class)
+    filter(expected > 0) |>
+    mutate(ratio = pmin(pmax(observed / expected, 1 / 4), 4)) |>
     left_join(fit |> select(value, label), by = "value") |>
     left_join(hexagons, by = "hex") |>
     st_as_sf()

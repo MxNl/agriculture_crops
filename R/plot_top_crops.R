@@ -19,6 +19,21 @@
 # their paths, path_croptypes() and count_classes())
 plot_top_crops <- function(croptypes_files, pixel_count_files, definitions, legend_file,
                            states) {
+  # gghighlight's highlighted layer holds only the pixels of one crop, so
+  # its rows and columns have gaps of whole cells; geom_raster then warns of
+  # uneven intervals although it draws the cells correctly
+  withCallingHandlers(
+    plot_top_crops_maps(croptypes_files, pixel_count_files, definitions, legend_file, states),
+    warning = \(w) {
+      if (str_detect(conditionMessage(w), "uneven horizontal intervals")) {
+        invokeRestart("muffleWarning")
+      }
+    }
+  )
+}
+
+plot_top_crops_maps <- function(croptypes_files, pixel_count_files, definitions, legend_file,
+                                states) {
   use_context(definitions, legend_file, states)
   start_plot_log()
 

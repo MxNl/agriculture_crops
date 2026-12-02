@@ -180,6 +180,24 @@ site_scores <- function(table, groups) {
     as_tibble()
 }
 
+# k-means for a million points: the centres from a random subsample of up to
+# 200,000 points (MacQueen, up to 1000 iterations; Hartigan-Wong stalls on
+# these data), then every point to its
+# nearest centre; returns the cluster of each row of x
+kmeans_large <- function(x, k, seed, nstart = 3) {
+  set.seed(seed)
+  rows <- if (nrow(x) > 2e5) sample(nrow(x), 2e5) else seq_len(nrow(x))
+  centres <- kmeans(x[rows, ], centers = k, nstart = nstart, iter.max = 1000,
+                    algorithm = "MacQueen")$centers
+  # squared distances |x|^2 - 2 x.c + |c|^2, in chunks of rows
+  chunks <- split(seq_len(nrow(x)), ceiling(seq_len(nrow(x)) / 1e5))
+  unlist(map(chunks, \(i) {
+    d <- -2 * x[i, , drop = FALSE] %*% t(centres) +
+      matrix(rowSums(centres^2), length(i), k, byrow = TRUE)
+    max.col(-d, ties.method = "first")
+  }), use.names = FALSE)
+}
+
 # site regions: k-means of the points on the group representatives
 compute_site_regions <- function(site_table, site_importance, variables, definitions,
                                  legend_file) {
@@ -190,17 +208,15 @@ compute_site_regions <- function(site_table, site_importance, variables, definit
 
   scores <- site_scores(table, groups)
 
-  # only arable points (weight > 0); k-means with several starts
+  # only arable points (weight > 0)
   arable <- weights$base > 0
-  set.seed(definitions$site_sample_seed)
-  # (MacQueen: the default Hartigan-Wong stalls on a million points)
-  fit <- kmeans(as.matrix(scores[arable, ]), centers = definitions$site_regions_k,
-                nstart = 10, iter.max = 200, algorithm = "MacQueen")
+  cluster <- kmeans_large(as.matrix(scores[arable, ]), definitions$site_regions_k,
+                          definitions$site_sample_seed, nstart = 10)
   # regions numbered by size (1 = largest share of arable land)
-  sizes <- tapply(weights$base[arable], fit$cluster, sum)
+  sizes <- tapply(weights$base[arable], cluster, sum)
   renumber <- rank(-sizes, ties.method = "first")
   region <- rep(NA_integer_, nrow(table))
-  region[arable] <- as.integer(renumber[fit$cluster])
+  region[arable] <- as.integer(renumber[cluster])
 
   profiles <- scores |>
     mutate(region = region, w = weights$base) |>

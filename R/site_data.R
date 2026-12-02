@@ -439,7 +439,7 @@ extract_site_values <- function(layer, variable, site_sample, crs_reference) {
   xy <- vect(as.data.frame(points), geom = c("x", "y"), crs = str_c("EPSG:", crs_reference))
   xy <- project(xy, crs(r))
 
-  values <- terra::extract(r, xy, ID = FALSE)[[1]] * variable$scale + variable$offset
+  values <- as_numbers(terra::extract(r, xy, ID = FALSE)[[1]]) * variable$scale + variable$offset
   tibble(point = points$point, value = values) |>
     arrow::write_parquet(path_site_values(variable$name))
   path_site_values(variable$name)
@@ -467,18 +467,20 @@ build_site_table <- function(site_values, site_layers, variables, site_sample, b
     table[[n]] <- drivers[[n]][match(table$point, drivers$point)]
   }
 
-  # check: share of points without a value per variable (outside a source's
-  # coverage, its nodata, or a wrong CRS); many missing values point to a
-  # problem of the source
+  # check: share of points without a value per variable. Some gaps are
+  # expected (the soil quality rating covers cropland only, the groundwater
+  # level only soils with groundwater, the BGR maps have gaps); a variable
+  # (almost) without values points to a problem of its source (e.g. a wrong
+  # CRS or nodata value)
   missing <- map_dbl(variables$name, \(n) mean(is.na(table[[n]]))) |> set_names(variables$name)
   message("Site variables, share of points without a value:\n",
           str_flatten(str_c("  ", names(missing), ": ",
                             scales::label_percent(accuracy = 0.1)(missing)), "\n"))
-  if (any(missing > 0.05)) {
+  if (any(missing > 0.9)) {
     warning(
-      "Site variables without values at > 5% of the points: ",
-      str_flatten_comma(str_c(names(missing)[missing > 0.05], " (",
-                              scales::label_percent(accuracy = 1)(missing[missing > 0.05]), ")"))
+      "Site variables without values at > 90% of the points (check the source): ",
+      str_flatten_comma(str_c(names(missing)[missing > 0.9], " (",
+                              scales::label_percent(accuracy = 1)(missing[missing > 0.9]), ")"))
     )
   }
 
@@ -511,6 +513,16 @@ read_site_raster <- function(layer, variable) {
   if (!is.na(variable$crs)) crs(r) <- variable$crs
   if (is.factor(r)) r <- numeric_from_categories(r, variable$name)
   r
+}
+
+# values that terra still returns as categories (factor): their labels as
+# numbers, single values or class ranges (see parse_class_range())
+as_numbers <- function(x) {
+  if (!is.factor(x) && !is.character(x)) return(x)
+  labels <- as.character(x)
+  value <- suppressWarnings(as.numeric(str_replace(labels, ",", ".")))
+  if (mean(is.na(value[!is.na(labels)])) > 0.5) value <- parse_class_range(labels)
+  value
 }
 
 # a raster with a value table (categories): the numbers in its first column

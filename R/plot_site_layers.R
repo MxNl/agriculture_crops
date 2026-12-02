@@ -29,7 +29,7 @@ preview_site_layer <- function(layer, variable, crs_reference, cells = 1e5) {
     as_tibble() |>
     set_names(c("x", "y", "value")) |>
     mutate(
-      value = value * variable$scale + variable$offset,
+      value = as_numbers(value) * variable$scale + variable$offset,
       # centres snapped to the cell grid (rounding after projecting)
       x = round(x / cell[1]) * cell[1],
       y = round(y / cell[2]) * cell[2]

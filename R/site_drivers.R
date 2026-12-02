@@ -111,7 +111,7 @@ get_biogas_plants <- function(definitions, vg250) {
 
   # units without coordinates: centre of their municipality
   municipalities <- st_read(vg250, "municipalities", quiet = TRUE)
-  centres <- st_point_on_surface(municipalities)
+  centres <- st_point_on_surface(st_set_agr(municipalities, "constant"))
   with_xy <- units |>
     filter(!is.na(lon), !is.na(lat)) |>
     st_as_sf(coords = c("lon", "lat"), crs = 4326) |>
@@ -208,6 +208,7 @@ extract_processing_plants <- function(pbf, definitions) {
       ) |>
       filter(industrial, !is.na(type)) |>
       st_transform(definitions$crs_reference) |>
+      st_set_agr("constant") |>
       st_point_on_surface()
   }) |>
     compact() |>
