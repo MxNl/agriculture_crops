@@ -20,6 +20,7 @@
 *.sbx
 *.tfw
 *.tif.xml
+*.osm.pbf
 
 # images (rendered plots) ----------------------------------------------------
 *.png
