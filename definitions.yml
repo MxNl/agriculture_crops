@@ -158,11 +158,17 @@ site_sample_n: 1000000
 site_sample_seed: 2026
 # overview of the site profiles: site properties correlated more strongly
 # than this (|Spearman r|) count as one (the most distinctive per crop is
-# shown), number of properties ranked per crop, number of site regions
-# (clusters of arable land with similar site properties)
+# shown), number of properties ranked per crop
 site_redundancy_r: 0.8
 site_rank_n: 8
+# site regions (clusters of arable land with similar site properties): their
+# number, or "auto" = the k with the largest mean silhouette width within
+# site_regions_k_range. The silhouette and the share of explained variance
+# of each k in the range are always shown (plots/site_regions_k.png); where
+# the site properties form a continuum without natural groups, the
+# silhouette only falls with k and k is a choice of resolution
 site_regions_k: 8
+site_regions_k_range: [4, 15]
 # residual maps: number of fine site types (k-means) for the expected crop
 # share, hexagon area (km2), number of crops mapped (the largest by area)
 site_types_k: 100

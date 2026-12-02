@@ -20,9 +20,11 @@
 # a group is ranked, so the ranking is not filled with e.g. temperature,
 # degree days and hot days.
 #
-# Site regions: k-means clusters (site_regions_k) of the sample points on one
+# Site regions: k-means clusters of the sample points on one
 # property per group (the most distinctive on average), as normal scores of
-# their ranks (robust to skew and units).
+# their ranks (robust to skew and units). The number of regions: the largest
+# mean silhouette width within site_regions_k_range, unless site_regions_k
+# is set to a number.
 #
 # - results/site_importance.parquet: crop x property, importance, direction
 # - results/site_variable_groups.parquet: property, group, representative
@@ -198,6 +200,28 @@ kmeans_large <- function(x, k, seed, nstart = 3) {
   }), use.names = FALSE)
 }
 
+# quality of k regions: k-means on a subsample of 50,000 points; the mean
+# silhouette width of 5,000 of them (how much closer a point is to the
+# points of its own region than to those of the nearest other region, -1 to
+# 1) and the share of the variance between the regions
+region_diagnostics <- function(x, k, seed) {
+  set.seed(seed)
+  rows <- sample(nrow(x), min(nrow(x), 5e4))
+  fit <- kmeans(x[rows, ], centers = k, nstart = 5, iter.max = 1000, algorithm = "MacQueen")
+  eval <- seq_len(min(length(rows), 5000))
+  cl <- fit$cluster[eval]
+  d <- as.matrix(dist(x[rows[eval], ]))
+  # mean distance of each point to the points of each region
+  member <- outer(cl, seq_len(k), `==`)
+  counts <- colSums(member)
+  mean_d <- (d %*% member) / matrix(counts, length(cl), k, byrow = TRUE)
+  own <- mean_d[cbind(seq_along(cl), cl)] * counts[cl] / pmax(counts[cl] - 1, 1)
+  mean_d[cbind(seq_along(cl), cl)] <- Inf
+  other <- apply(mean_d, 1, min)
+  tibble(k = k, silhouette = mean((other - own) / pmax(own, other)),
+         explained = fit$betweenss / fit$totss)
+}
+
 # site regions: k-means of the points on the group representatives
 compute_site_regions <- function(site_table, site_importance, variables, definitions,
                                  legend_file) {
@@ -210,23 +234,47 @@ compute_site_regions <- function(site_table, site_importance, variables, definit
 
   # only arable points (weight > 0)
   arable <- weights$base > 0
-  cluster <- kmeans_large(as.matrix(scores[arable, ]), definitions$site_regions_k,
-                          definitions$site_sample_seed, nstart = 10)
+  x <- as.matrix(scores[arable, ])
+
+  # number of regions: the k of site_regions_k_range with the largest mean
+  # silhouette width, unless site_regions_k is a number
+  diagnostics <- map(seq(definitions$site_regions_k_range[1], definitions$site_regions_k_range[2]),
+                     \(k) region_diagnostics(x, k, definitions$site_sample_seed)) |>
+    list_rbind()
+  k <- if (is.numeric(definitions$site_regions_k)) {
+    definitions$site_regions_k
+  } else {
+    diagnostics$k[which.max(diagnostics$silhouette)]
+  }
+  diagnostics$chosen <- diagnostics$k == k
+  message("Site regions: k = ", k, " (mean silhouette ",
+          round(diagnostics$silhouette[diagnostics$chosen], 3), ")")
+
+  cluster <- kmeans_large(x, k, definitions$site_sample_seed, nstart = 10)
   # regions numbered by size (1 = largest share of arable land)
   sizes <- tapply(weights$base[arable], cluster, sum)
   renumber <- rank(-sizes, ties.method = "first")
   region <- rep(NA_integer_, nrow(table))
   region[arable] <- as.integer(renumber[cluster])
 
-  profiles <- scores |>
+  # mean score per region and property, and the share of each property's
+  # variance between the regions (eta^2)
+  long <- scores |>
     mutate(region = region, w = weights$base) |>
     filter(!is.na(region)) |>
-    pivot_longer(-c(region, w), names_to = "variable", values_to = "score") |>
-    summarise(score = weighted.mean(score, w), .by = c(region, variable))
+    pivot_longer(-c(region, w), names_to = "variable", values_to = "score")
+  eta2 <- long |>
+    mutate(mean_all = weighted.mean(score, w), .by = variable) |>
+    mutate(mean_region = weighted.mean(score, w), .by = c(variable, region)) |>
+    summarise(eta2 = sum(w * (mean_region - mean_all)^2) / sum(w * (score - mean_all)^2),
+              .by = variable)
+  profiles <- long |>
+    summarise(score = weighted.mean(score, w), .by = c(region, variable)) |>
+    left_join(eta2, by = "variable")
 
-  base_share <- class_shares(weights$base, region, seq_len(definitions$site_regions_k))
+  base_share <- class_shares(weights$base, region, seq_len(k))
   crops <- map(names(weights$crops), \(v) {
-    share <- class_shares(weights$crops[[v]], region, seq_len(definitions$site_regions_k))
+    share <- class_shares(weights$crops[[v]], region, seq_len(k))
     tibble(value = as.integer(v), region = seq_along(share),
            crop_share = as.numeric(share), base_share = as.numeric(base_share),
            ratio = crop_share / base_share)
@@ -234,10 +282,11 @@ compute_site_regions <- function(site_table, site_importance, variables, definit
     list_rbind()
 
   paths <- c("results/site_regions.parquet", "results/site_region_profiles.parquet",
-             "results/site_region_crops.parquet")
+             "results/site_region_crops.parquet", "results/site_region_diagnostics.parquet")
   arrow::write_parquet(tibble(point = table$point, x = table$x, y = table$y, region = region),
                        paths[1])
   arrow::write_parquet(profiles, paths[2])
   arrow::write_parquet(crops, paths[3])
+  arrow::write_parquet(diagnostics, paths[4])
   paths
 }

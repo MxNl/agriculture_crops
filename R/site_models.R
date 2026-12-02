@@ -206,7 +206,7 @@ plot_site_models <- function(model_files, variables, definitions, legend_file) {
     left_join(legend |> select(value, class, colour), by = "value") |>
     left_join(performance, by = "value") |>
     mutate(crop_label = str_c(
-      "{", colour, " ■} ", class, " (R² ",
+      "{", colour, " \u25A0} ", class, " (R\u00B2 ",
       scales::label_number(accuracy = 0.01)(r2_gam), " / ",
       scales::label_number(accuracy = 0.01)(r2_forest), ")"
     ))
@@ -222,7 +222,7 @@ plot_site_models <- function(model_files, variables, definitions, legend_file) {
   )
   sample_text <- str_glue(
     "{scales::label_comma()(definitions$site_model_n)} random arable sample points; ",
-    "R²: GAM / random forest, spatial cross-validation ({definitions$site_model_folds} ",
+    "R\u00B2: GAM / random forest, spatial cross-validation ({definitions$site_model_folds} ",
     "folds of {definitions$site_model_block_km} km blocks)"
   )
 

@@ -203,11 +203,16 @@ list(
     pattern = map(site_layer, site_variable),
     iteration = "list"
   ),
-  tar_target(plots_site_layers, plot_site_layers(site_layer_preview, definitions, states), format = "file"),
+  tar_target(
+    plots_site_layers,
+    plot_site_layers(site_layer_preview, definitions, states, driver_plants, driver_biogas,
+                     driver_livestock, driver_vg250),
+    format = "file"
+  ),
   # descriptive profiles of the crops (R/site_profiles.R, R/plot_site_profiles.R)
   tar_target(category_labels, site_category_labels(buek200_tables)),
   tar_target(settings_site_overview, pick_settings(definitions, c(
-    "years", "site_sample_n", "site_sample_seed", "site_redundancy_r", "site_regions_k",
+    "years", "site_sample_n", "site_sample_seed", "site_redundancy_r", "site_regions_k", "site_regions_k_range",
     "site_types_k", "site_residual_hex_km2", "site_map_crops"
   ))),
   tar_target(

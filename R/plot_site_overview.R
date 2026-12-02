@@ -2,7 +2,8 @@
 # R/site_overview.R and R/site_profiles.R; returns the paths of the plots):
 #
 # - plots/site_rank_grid.png: per crop the most distinctive site properties,
-#   ranked, with their importance
+#   ranked, with their importance; site_rank_grid_environment.png the same
+#   without the non-site drivers
 # - plots/site_niches.png: shift of the medians (as site_profiles_shift.png)
 #   with crops and properties ordered by similarity (dendrograms)
 # - plots/site_profile_shapes.png: per crop (one row of panels) the shift of
@@ -65,52 +66,67 @@ plot_site_overview <- function(site_importance, site_profiles, site_regions, var
     str_trunc(coalesce(na_if(label, ""), class), 18)
   }
 
-  # 1. rank grid -----------------------------------------------------------------------
+  # 1. rank grid: all properties, and the environmental ones only (whether a
+  # processing or biogas plant is where a crop is grown, or the crop where
+  # the plant is, is not clear) -------------------------------------------------------
   n_rank <- definitions$site_rank_n
-  ranked <- rank_site_properties(importance, groups, n_rank) |>
-    left_join(info, by = "variable") |>
-    left_join(crops |> select(value, crop_label), by = "value") |>
-    mutate(
-      crop_label = factor(crop_label, levels = rev(levels(crops$crop_label))),
-      label = if_else(
-        type == "numeric",
-        str_c(short, if_else(direction > 0, " \u2191", " \u2193")),
-        str_c(short, ": ", class_label(variable, top_class))
-      ),
-      label = str_c(label, "\n", scales::label_percent(accuracy = 1)(importance))
-    )
+  drivers <- groups$variable[groups$driver]
+  for (variant in c("all", "environment")) {
+    imp_variant <- if (variant == "all") importance else filter(importance, !variable %in% drivers)
+    ranked <- rank_site_properties(imp_variant, groups, n_rank) |>
+      left_join(info, by = "variable") |>
+      left_join(crops |> select(value, crop_label), by = "value") |>
+      mutate(
+        crop_label = factor(crop_label, levels = rev(levels(crops$crop_label))),
+        label = if_else(
+          type == "numeric",
+          str_c(short, if_else(direction > 0, " \u2191", " \u2193")),
+          str_c(short, ": ", class_label(variable, top_class))
+        ),
+        label = str_c(label, "\n", scales::label_percent(accuracy = 1)(importance))
+      )
 
-  plot_rank <- ranked |>
-    ggplot(aes(rank, crop_label)) +
-    geom_tile(aes(fill = group, alpha = importance), colour = "white", linewidth = 0.8) +
-    geom_text(aes(label = label), size = 3.3, lineheight = 0.9, colour = "grey10") +
-    scale_fill_manual(values = site_group_colours, name = NULL,
-                      breaks = names(site_group_colours), labels = str_to_sentence) +
-    scale_alpha_continuous(range = c(0.12, 0.85), guide = "none") +
-    scale_x_continuous(breaks = seq_len(n_rank), position = "top", expand = expansion(0)) +
-    labs(
-      title = "Which site properties set the crops apart?",
-      subtitle = str_glue(
-        "Per crop the {n_rank} site properties whose distribution differs most from all ",
-        "arable land, ranked. Number: share of the crop's area that would have to move ",
-        "to other classes of the property to be distributed like all arable land ",
-        "(darker = larger). \u2191/\u2193: grown at higher/lower values; ",
-        "categories: the most over-represented class. Of properties correlated by ",
-        "|r| \u2265 {definitions$site_redundancy_r}, only the most distinctive is ranked. ",
-        "{sample_text}."
-      ),
-      caption = caption_site,
-      x = "Rank",
-      y = NULL
-    ) +
-    theme_charts() +
-    theme(
-      panel.grid = element_blank(),
-      axis.text.y.left = element_crops,
-      legend.position = "bottom"
+    plot_rank <- ranked |>
+      ggplot(aes(rank, crop_label)) +
+      geom_tile(aes(fill = group, alpha = importance), colour = "white", linewidth = 0.8) +
+      geom_text(aes(label = label), size = 3.3, lineheight = 0.9, colour = "grey10") +
+      scale_fill_manual(values = site_group_colours, name = NULL,
+                        breaks = names(site_group_colours), labels = str_to_sentence) +
+      scale_alpha_continuous(range = c(0.12, 0.85), guide = "none") +
+      scale_x_continuous(breaks = seq_len(n_rank), position = "top", expand = expansion(0)) +
+      labs(
+        title = if (variant == "all") {
+          "Which site properties set the crops apart?"
+        } else {
+          "Which environmental site properties set the crops apart?"
+        },
+        subtitle = str_glue(
+          "Per crop the {n_rank} {if (variant == 'all') 'site properties and drivers' else ",
+          "'soil, terrain, climate and hydrology properties (without processing and biogas ",
+          "plants and livestock)'} whose distribution differs most from all ",
+          "arable land, ranked. Number: share of the crop's area that would have to move ",
+          "to other classes of the property to be distributed like all arable land ",
+          "(darker = larger). \u2191/\u2193: grown at higher/lower values; ",
+          "categories: the most over-represented class. Of properties correlated by ",
+          "|r| \u2265 {definitions$site_redundancy_r}, only the most distinctive is ranked. ",
+          "{sample_text}."
+        ),
+        caption = caption_site,
+        x = "Rank",
+        y = NULL
+      ) +
+      theme_charts() +
+      theme(
+        panel.grid = element_blank(),
+        axis.text.y.left = element_crops,
+        legend.position = "bottom"
+      )
+    save_plot(
+      if (variant == "all") "plots/site_rank_grid.png" else "plots/site_rank_grid_environment.png",
+      plot_rank, width = 4 + 2 * n_rank, height = 4 + 0.5 * nlevels(crops$crop_label),
+      dpi = 300, bg = "white"
     )
-  save_plot("plots/site_rank_grid.png", plot_rank, width = 4 + 2 * n_rank,
-            height = 4 + 0.5 * nlevels(crops$crop_label), dpi = 300, bg = "white")
+  }
 
   # 2. site niches: clustered shift heat map ----------------------------------------------
   shift <- profiles |>
@@ -250,11 +266,30 @@ plot_site_overview <- function(site_importance, site_profiles, site_regions, var
             width = 3 + 0.85 * nlevels(crops$crop_label), height = 4 + 0.22 * nrow(shape_vars),
             dpi = 300, bg = "white")
 
+  # 2c. the same as butterfly bars: one bar per property, bars without gaps,
+  # so they form a contiguous area
+  plot_bars <- plot_shapes
+  plot_bars$layers <- list(
+    geom_vline(xintercept = 0, colour = "grey55", linewidth = 0.3),
+    geom_col(aes(x = shift, fill = group), orientation = "y", width = 1, alpha = 0.85)
+  )
+  save_plot("plots/site_profile_bars.png", plot_bars,
+            width = 3 + 0.85 * nlevels(crops$crop_label), height = 4 + 0.22 * nrow(shape_vars),
+            dpi = 300, bg = "white")
+
   # 3. site regions ------------------------------------------------------------------------
   points <- arrow::read_parquet(site_regions[1]) |> filter(!is.na(region))
   region_profiles <- arrow::read_parquet(site_regions[2]) |> left_join(info, by = "variable")
   region_crops <- arrow::read_parquet(site_regions[3])
-  k <- definitions$site_regions_k
+  diagnostics <- arrow::read_parquet(site_regions[4])
+  k <- max(points$region)
+  k_text <- if (is.numeric(definitions$site_regions_k)) {
+    str_glue("{k} regions (set in definitions.yml; silhouette and explained variance of ",
+             "k = {min(diagnostics$k)}\u2013{max(diagnostics$k)} in site_regions_k.png)")
+  } else {
+    str_glue("{k} regions: the number with the clearest separation (largest mean silhouette ",
+             "width of k = {min(diagnostics$k)}\u2013{max(diagnostics$k)})")
+  }
   # Okabe-Ito: distinct and colour-blind safe (up to 8 regions)
   okabe_ito <- c("#E69F00", "#56B4E9", "#009E73", "#F0E442", "#0072B2", "#D55E00",
                  "#CC79A7", "#7F7F7F")
@@ -302,11 +337,12 @@ plot_site_overview <- function(site_importance, site_profiles, site_regions, var
   axis_regions <- marquee::element_marquee(
     hjust = 0.5, style = marquee::classic_style(align = "center", margin = marquee::trbl(0))
   )
-  # the properties that differ most between the regions
-  n_profile <- 14
+  # the properties that separate the regions: at least 10 % of their
+  # variance between the regions (eta^2)
+  eta2_min <- 0.1
   profile_vars <- region_profiles |>
-    summarise(spread = max(score) - min(score), .by = variable) |>
-    slice_max(spread, n = n_profile, with_ties = FALSE) |>
+    distinct(variable, eta2) |>
+    filter(eta2 >= eta2_min) |>
     pull(variable)
   plot_profile <- region_profiles |>
     filter(variable %in% profile_vars) |>
@@ -323,7 +359,8 @@ plot_site_overview <- function(site_importance, site_profiles, site_regions, var
     ) +
     scale_x_discrete(position = "top") +
     labs(x = NULL, y = NULL,
-         title = str_glue("Site properties (the {n_profile} differing most)")) +
+         title = str_glue("Site properties separating the regions (\u2265 {eta2_min * 100}% ",
+                          "of their variance between regions)")) +
     theme_charts() +
     theme(panel.grid = element_blank(), axis.text.x.top = axis_regions,
           plot.title = element_text(size = rel(0.9)))
@@ -349,9 +386,10 @@ plot_site_overview <- function(site_importance, site_profiles, site_regions, var
     plot_annotation(
       title = "Site regions of the arable land",
       subtitle = str_glue(
-        "Arable land grouped into {k} regions of similar site properties (k-means of ",
-        "{nrow(region_profiles |> distinct(variable))} properties, one of each group of ",
-        "correlated ones, as rank scores); map: the most frequent region per 2 km cell. ",
+        "Arable land grouped into regions of similar site properties (k-means of ",
+        "{nrow(region_profiles |> distinct(variable))} environmental properties, one of each ",
+        "group of correlated ones, as rank scores); {k_text}. Map: the most frequent region ",
+        "per 2 km cell. ",
         "Right: the regions' mean scores and how often each crop is grown in a region ",
         "compared with all arable land. Legend: properties farthest from the average ",
         "and share of the arable land."
@@ -361,6 +399,32 @@ plot_site_overview <- function(site_importance, site_profiles, site_regions, var
     )
   save_plot("plots/site_regions.png", plot_regions, width = 22, height = 16, dpi = 300,
             bg = "white")
+
+  # the choice of the number of regions
+  plot_k <- diagnostics |>
+    pivot_longer(c(silhouette, explained), names_to = "measure") |>
+    mutate(measure = factor(measure, levels = c("silhouette", "explained"), labels = c(
+      "Mean silhouette width (separation of the regions)",
+      "Share of the variance between the regions"
+    ))) |>
+    ggplot(aes(k, value)) +
+    geom_line(colour = "grey40") +
+    geom_point(aes(colour = chosen), size = 2.5, show.legend = FALSE) +
+    scale_colour_manual(values = c(`FALSE` = "grey40", `TRUE` = definitions$specialty_colour)) +
+    scale_x_continuous(breaks = diagnostics$k) +
+    facet_wrap(~measure, ncol = 1, scales = "free_y") +
+    labs(
+      title = "How many site regions?",
+      subtitle = str_glue(
+        "k-means with k regions on a subsample of 50,000 arable points. Silhouette: how much ",
+        "closer a point is to its own region than to the nearest other one (\u22121 to 1), ",
+        "the mean of 5,000 points; the chosen k ({k}) is marked. The share of the variance ",
+        "between the regions always grows with k."
+      ),
+      x = "Number of regions k", y = NULL
+    ) +
+    theme_charts()
+  save_plot("plots/site_regions_k.png", plot_k, width = 10, height = 8, dpi = 300, bg = "white")
 
   logged_plots()
 }

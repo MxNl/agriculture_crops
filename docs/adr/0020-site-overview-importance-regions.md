@@ -34,12 +34,18 @@ days). The findings also need maps.
   climate, hydrology), darker = more important.
 - Site niches (`plots/site_niches.png`): the shift heat map with crops and
   properties ordered by hierarchical clustering (Ward), with dendrograms.
-- Site regions (`plots/site_regions.png`): k-means (`site_regions_k`, 8) of
-  the sample points on one property per group (the most distinctive on
-  average, values at ≥ 90 % of the points), as normal scores of their ranks;
-  a map of the most frequent region per 2 km cell, the regions' mean scores
-  and the selection ratio of each crop per region.
-
+- Site regions (`plots/site_regions.png`): k-means of the sample points on
+  one environmental property per group (the most distinctive on average,
+  values at ≥ 90 % of the points; non-site drivers excluded), as normal
+  scores of their ranks. The number of regions `site_regions_k` (8) is a
+  choice of resolution: for k = 4–15 (`site_regions_k_range`) the mean
+  silhouette width and the share of explained variance are shown
+  (`plots/site_regions_k.png`); "auto" takes the k with the largest
+  silhouette. On a continuum of site conditions without natural groups the
+  silhouette falls with k, so "auto" would always take the smallest k. The
+  regions are not the soil-climate regions of the JKI (Roßberg et al. 2007);
+  a comparison needs their map. The heat map shows the properties with
+  ≥ 10 % of their variance between the regions (η²), not a fixed number.
 - Residual maps (`plots/site_residuals.png`): fine site types (k-means,
   `site_types_k`, 100) on the same scores; the expected crop years of a
   point are its arable years times the crop's share in its site type over

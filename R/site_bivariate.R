@@ -46,7 +46,9 @@ compute_site_bivariate <- function(site_table, site_importance, definitions, leg
     definitions$site_map_crops, length(crop_area)
   ))]
   # top-ranked numeric property per crop
-  numeric <- groups |> filter(str_starts(group, "g")) |> pull(variable)
+  # (environmental properties only: whether a plant is where a crop is, or
+  # the crop where the plant is, is not clear)
+  numeric <- groups |> filter(str_starts(group, "g"), !driver) |> pull(variable)
   top <- rank_site_properties(importance |> filter(variable %in% numeric), groups, 1)
 
   bivariate <- map(crops, \(v) {
@@ -131,7 +133,7 @@ plot_site_bivariate <- function(site_bivariate, variables, definitions, legend_f
       title = "Are the crops grown where their preferred conditions are?",
       subtitle = str_glue(
         "Crop share against the crop's most distinctive numeric property (rank 1 of the ",
-        "rank grid: a site property or a non-site driver), per hexagon of ",
+        "rank grid, environmental properties only), per hexagon of ",
         "{definitions$site_residual_hex_km2} km\u00B2; both in thirds of the arable land. ",
         "The property axis points to the values the crop prefers (\"low\": the crop grows ",
         "at lower values). Dark: crop and preferred values coincide; green: crop without ",
