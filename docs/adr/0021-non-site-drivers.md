@@ -1,6 +1,6 @@
 # 21. Non-site drivers: processing plants, biogas plants, livestock
 
-- Status: accepted (livestock pending)
+- Status: accepted
 - Date: 2026-12-01
 - Code: `R/site_drivers.R`, `R/remote_zip.R`
 
@@ -33,9 +33,13 @@ their sites suggest.
 - The drivers are profiled and ranked like site properties (profiles, rank
   grid, bivariate maps), but are not part of the site scores, so the site
   regions and the expected crop shares of the residual maps stay site-only.
-- Livestock units per ha of farmland per district (Regionaldatenbank) are
-  prepared in the code but not yet included: the API answered "overloaded"
-  (HTTP 503) during development, so the table and its fields are untested.
+- Livestock units (GV) per ha of farmland (LF) of the district of each
+  point, from table 41141-04-02-4 of the agricultural census 2020
+  (Regionaldatenbank). The table is downloaded once by hand as CSV onto the
+  fileshare: the API does not accept the guest account, and the data
+  change only with the next census. District rows have a regional key of
+  4–5 digits (the export drops the leading zero; padded to the 5-digit AGS
+  of VG250); "-" means zero, "." unknown or secret.
 
 ## Consequences
 

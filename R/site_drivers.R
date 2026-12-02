@@ -11,8 +11,10 @@
 #   needed files are read from the export (R/remote_zip.R)
 # - processing plants: OpenStreetMap, Germany extract of Geofabrik; sugar
 #   and starch factories (names and tags), features within 2 km merged
-# - livestock: Regionaldatenbank (regionalstatistik.de), livestock per
-#   district
+# - livestock: Regionaldatenbank (regionalstatistik.de), table 41141-04-02-4
+#   of the agricultural census 2020 (livestock units and farmland per
+#   district), downloaded by hand as CSV onto the fileshare (the API needs a
+#   registered account)
 #
 # Variables per sample point:
 # - sugar_factory_distance, starch_factory_distance (km, straight line)
@@ -232,6 +234,52 @@ extract_processing_plants <- function(pbf, definitions) {
   dir.create(folder, showWarnings = FALSE, recursive = TRUE)
   st_write(plants, path_out, quiet = TRUE)
   path_out
+}
+
+# livestock ----------------------------------------------------------------------------------
+
+path_livestock_table <- "livestock/germany/2020/table/regionalstatistik/data/41141-04-02-4.csv"
+
+# the census table on the fileshare (target driver_livestock_table)
+livestock_table_file <- function(definitions) {
+  path <- file.path(definitions$fileshare_root, path_livestock_table)
+  if (!file.exists(path)) stop("Not on the fileshare: ", path)
+  path
+}
+
+# livestock units (GV) per ha of farmland (LF) per district from the CSV
+# export of table 41141-04-02-4 (semicolon separated, Windows code page).
+# District rows: regional key of 4-5 digits (leading zero dropped by the
+# export, padded to the AGS of VG250). "-" = zero, "." = unknown or secret.
+# Writes results/livestock_density.csv (ags, livestock_density); returns the
+# path
+prepare_livestock <- function(path_csv, vg250) {
+  rows <- read_lines(path_csv, locale = locale(encoding = "windows-1252")) |>
+    str_split(";")
+  header <- rows[[which(map_lgl(rows, \(r) "Viehbestand" %in% str_trim(r)))[1]]] |> str_trim()
+  col_lf <- match("Landwirtschaftlich genutzte Fläche", header)
+  col_gv <- match("Viehbestand", header)
+  number <- \(x) as.numeric(if_else(str_trim(x) == "-", "0", na_if(str_trim(x), ".")))
+  # (with a name, unlike e.g. the line of the census year above the header)
+  districts <- keep(rows, \(r) str_detect(str_trim(r[1]), "^\\d{4,5}$") && length(r) >= col_gv &&
+                      str_trim(r[2]) != "")
+  density <- tibble(
+    ags = str_pad(map_chr(districts, \(r) str_trim(r[1])), 5, pad = "0"),
+    livestock_density = number(map_chr(districts, col_gv)) / number(map_chr(districts, col_lf))
+  )
+
+  # districts of VG250 without a value (e.g. reforms since 2020)
+  ags_vg250 <- st_read(vg250, "districts", quiet = TRUE)$ags
+  unmatched <- setdiff(ags_vg250, density$ags[!is.na(density$livestock_density)])
+  if (length(unmatched) > 0) {
+    message("Livestock: no value for ", length(unmatched), " of ", length(ags_vg250),
+            " VG250 districts: ", str_flatten_comma(head(unmatched, 10)))
+  }
+
+  dir.create("results", showWarnings = FALSE)
+  path <- "results/livestock_density.csv"
+  write_csv(density, path)
+  path
 }
 
 # values at the sample points ------------------------------------------------------------

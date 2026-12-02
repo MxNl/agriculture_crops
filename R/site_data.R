@@ -134,7 +134,8 @@ site_variables <- function() {
     # plants (MaStR)
     "sugar_factory_distance", "agriculture", "Distance to a sugar factory (km)", "driver", NA, 1,
     "starch_factory_distance", "agriculture", "Distance to a starch factory (km)", "driver", NA, 1,
-    "biogas_capacity", "agriculture", "Biogas capacity within 10 km (kW)", "driver", NA, 1
+    "biogas_capacity", "agriculture", "Biogas capacity within 10 km (kW)", "driver", NA, 1,
+    "livestock_density", "agriculture", "Livestock units per ha farmland (district, 2020)", "driver", NA, 1
   ) |>
     mutate(
       # northness and eastness are stored as 0-200 for -1 to 1
@@ -183,7 +184,7 @@ site_short_names <- c(
   rock_consolidation = "Rock", rock_geochemistry = "Rock chemistry",
   aquifer_permeability = "Permeability", aquifer_cavity = "Aquifer",
   sugar_factory_distance = "Sugar factory dist.", starch_factory_distance = "Starch factory dist.",
-  biogas_capacity = "Biogas nearby"
+  biogas_capacity = "Biogas nearby", livestock_density = "Livestock density"
 )
 
 # the variables read from a layer (all but the derived ones)
