@@ -206,8 +206,11 @@ site_strata_scenarios:
   - {name: top_crops, extra_crops: [], equal_weights: false}
   - {name: with_potatoes_vegetables, extra_crops: [50, 120], equal_weights: true}
 # soil-climate regions of the JKI (Boden-Klima-Raeume, Rossberg et al. 2007)
-# for the comparison with the strata: path relative to fileshare_root, and
-# the field with the region
+# for the comparison with the strata: whether to compare (false while the
+# map is not on the fileshare; the JKI geoportal answered HTTP 503 in
+# December 2026), path relative to fileshare_root, and the field with the
+# region
+bkr_compare: false
 bkr_path: soil_climate_regions/germany/time_invariant/shape/jki_bkr/data/bkr.shp
 bkr_field: BKR
 # non-site drivers: radius (km) of the biogas capacity around a point

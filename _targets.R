@@ -47,6 +47,9 @@ tar_source("R")
 # (maps, downloads) are only hashed again when their time stamp changes
 # (needs targets >= 1.8.0)
 workers <- read_definitions("definitions.yml")$workers %||% 1
+# the comparison with the soil-climate regions only where their map is
+# available (bkr_compare in definitions.yml)
+compare_bkr <- isTRUE(read_definitions("definitions.yml")$bkr_compare)
 tar_option_set(
   packages = packages,
   trust_timestamps = TRUE,
@@ -279,13 +282,15 @@ list(
     compare_strata_scenarios(site_strata, strata_scenarios, definitions, states),
     format = "file"
   ),
-  tar_target(settings_bkr, pick_settings(definitions, c("fileshare_root", "bkr_path"))),
-  tar_target(bkr, bkr_file(settings_bkr), format = "file"),
-  tar_target(
-    plots_strata_bkr,
-    compare_strata_bkr(site_strata, strata_scenarios, bkr, definitions, states),
-    format = "file"
-  ),
+  if (compare_bkr) list(
+    tar_target(settings_bkr, pick_settings(definitions, c("fileshare_root", "bkr_path"))),
+    tar_target(bkr, bkr_file(settings_bkr), format = "file"),
+    tar_target(
+      plots_strata_bkr,
+      compare_strata_bkr(site_strata, strata_scenarios, bkr, definitions, states),
+      format = "file"
+    )
+  ) else list(),
   # crop shares compared with what the sites suggest (R/site_residuals.R)
   tar_target(
     site_residuals,
