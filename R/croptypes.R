@@ -25,13 +25,25 @@ download_croptypes <- function(year) {
   name <- str_glue("CROPTYPES_DE_P1Y_{year}_V021")
   path_raw <- file.path(dir_croptypes_raw, str_glue("{name}.tif"))
 
-  # resume = TRUE continues interrupted downloads and is a no-op once complete
-  status <- curl::multi_download(
-    str_glue("{url_croptypes}/{name}/{name}.tif"),
-    path_raw,
-    resume = TRUE,
-    progress = FALSE
-  )
+  # resume = TRUE continues interrupted downloads and is a no-op once complete.
+  # The server limits parallel downloads (HTTP 429 "Too Many Requests", also
+  # 503): the error page is deleted and the download retried after a growing
+  # wait (1, 2, 4, ... minutes, with a random part, so the years running in
+  # parallel do not retry at the same moment)
+  for (attempt in 1:8) {
+    status <- curl::multi_download(
+      str_glue("{url_croptypes}/{name}/{name}.tif"),
+      path_raw,
+      resume = TRUE,
+      progress = FALSE
+    )
+    if (!isTRUE(status$status_code %in% c(429, 503))) break
+    unlink(path_raw)
+    wait <- 60 * 2^(attempt - 1) * runif(1, 0.75, 1.25)
+    message(str_glue("{year}: server busy (HTTP {status$status_code}), retry in ",
+                     "{round(wait / 60, 1)} min"))
+    Sys.sleep(wait)
+  }
   if (!status$success) {
     stop("Download failed for ", year, ": ", status$error)
   }
