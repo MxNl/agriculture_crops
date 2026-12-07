@@ -43,6 +43,7 @@ when the record was written.
 - [21. Non-site drivers: processing plants, biogas plants, livestock](0021-non-site-drivers.md)
 - [22. Models of the crop locations: GAM and random forest](0022-models-of-crop-locations.md)
 - [23. DLR CropTypes version 2.1 with 2025](0023-dlr-croptypes-version-2-1.md)
+- [24. Strata for the field-site selection](0024-strata-for-field-site-selection.md)
 
 ## Workflow
 

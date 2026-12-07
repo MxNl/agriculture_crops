@@ -254,6 +254,21 @@ list(
     plot_site_models(model_crop, model_data, site_registry, definitions, legend_file),
     format = "file"
   ),
+  # strata for the field-site selection (R/site_strata.R)
+  tar_target(settings_site_strata, pick_settings(definitions, c(
+    "years", "site_strata_hex_km2", "site_strata_min_points", "site_strata_k",
+    "site_strata_k_range", "site_strata_crop_weight"
+  ))),
+  tar_target(
+    site_strata,
+    compute_site_strata(site_table, model_data, model_crop, settings_site_strata, legend_file, states),
+    format = "file"
+  ),
+  tar_target(
+    plots_site_strata,
+    plot_site_strata(site_strata, site_registry, definitions, legend_file, states),
+    format = "file"
+  ),
   # crop shares compared with what the sites suggest (R/site_residuals.R)
   tar_target(
     site_residuals,

@@ -186,6 +186,15 @@ site_model_threads: 4
 # properties correlated more strongly than this (|Spearman r|) enter the
 # models as one (stricter than site_redundancy_r of the descriptive overview)
 site_model_redundancy_r: 0.6
+# strata for the field-site selection (hexagons with similar site and crop
+# mix): hexagon area (km2), minimum number of arable sample points per
+# hexagon, number of strata and the range shown in the diagnostic, weight of
+# the crop mix against the site properties (0-1)
+site_strata_hex_km2: 100
+site_strata_min_points: 30
+site_strata_k: 10
+site_strata_k_range: [4, 20]
+site_strata_crop_weight: 0.5
 # non-site drivers: radius (km) of the biogas capacity around a point
 driver_radius_km: 10
 

@@ -19,7 +19,7 @@ follow.
   `site_model_n` (200,000) arable points.
 - Predictors: one numeric property per group of properties correlated by
   |Spearman r| ≥ `site_model_redundancy_r` (0.6; the most distinctive of
-  the group), the drivers, the categorical properties (classes < 1 % as
+  the group), the categorical properties (classes < 1 % as
   "other", missing values as "missing"; numeric gaps filled with the
   median). Of two nearly identical categorical properties (Cramér's V ≥
   0.8, e.g. rock consolidation and aquifer type) only the one with more
@@ -39,6 +39,10 @@ follow.
 - Spatial block cross-validation: blocks of `site_model_block_km` (50 km)
   in `site_model_folds` (5) folds; the weighted R² of the shares on the
   held-out blocks for both models.
+- The non-site drivers (processing and biogas plants, livestock) are not
+  predictors: whether the crops follow them or they the crops is not clear.
+  Without them the R² of maize falls from 0.32 to 0.29; the other crops
+  change little.
 - Each predictor stands for its group: the plots name the group members
   (curve panels: "Frost days (+ Temperature, …)"; importance plot: a note
   below). Checked on 200,000 real sample points: with the stricter grouping

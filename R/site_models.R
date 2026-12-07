@@ -39,11 +39,13 @@ prepare_model_data <- function(site_table, site_importance, variables, definitio
   # numeric properties: regrouped more strictly than in the descriptive
   # overview (|r| >= site_model_redundancy_r), as correlated predictors split
   # their joint effect arbitrarily, into opposite curves; per group the
-  # property most distinctive on average (site_importance)
+  # property most distinctive on average (site_importance). The non-site
+  # drivers (processing and biogas plants, livestock) are left
+  # out: whether the crops follow them or they the crops is not clear
   importance <- arrow::read_parquet(site_importance[1]) |>
     summarise(mean_importance = weighted.mean(importance, weight), .by = variable)
   candidates <- variables |>
-    filter(type == "numeric", name %in% groups$variable) |>
+    filter(type == "numeric", name %in% groups$variable, source != "driver") |>
     filter(map_lgl(name, \(n) mean(!is.na(table[[n]])) >= 0.5))
   model_groups <- variable_groups(table, candidates, definitions$site_model_redundancy_r,
                                   definitions$site_sample_seed) |>
@@ -280,7 +282,7 @@ plot_site_models <- function(model_files, model_data, variables, definitions, le
   )
   caption_models <- str_c(
     "Data: DLR CropTypes v2.1 (Asam et al. 2022; Gessner et al. 2025), BGR, SoilGrids 2.0 ",
-    "(ISRIC), DWD, Hengl & Parente (2021), KIT, MaStR, OpenStreetMap, Regionaldatenbank."
+    "(ISRIC), DWD, Hengl & Parente (2021), KIT."
   )
   sample_text <- str_glue(
     "{scales::label_comma()(definitions$site_model_n)} random arable sample points; ",
@@ -320,7 +322,7 @@ plot_site_models <- function(model_files, model_data, variables, definitions, le
     labs(
       title = "Which properties explain where the crops are grown?",
       subtitle = str_glue(
-        "Importance of each site property and driver in models of the share of years with ",
+        "Importance of each site property (soil, terrain, climate, hydrology) in models of the share of years with ",
         "the crop, as a share of the crop's total. GAM: mean absolute SHAP value (the ",
         "centred term of the property); random forest: permutation importance. {sample_text}."
       ),
