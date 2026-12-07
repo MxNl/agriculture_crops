@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-07
-- Code: `R/site_strata.R`, `R/site_strata_compare.R`
+- Code: `R/site_strata.R`, `R/site_strata_compare.R`, `R/strata_export.R`
 
 ## Context
 
@@ -106,3 +106,11 @@ data-driven regions with expert labels).
 - Time: 2017–2020 against 2021–2025 gives an adjusted Rand index of 0.56;
   most strata keep 77–93 % of their area, two split between two strata of
   the other period.
+- Export for the interactive comparison map of the Quarto report
+  (target `strata_map_export`, `R/strata_export.R`):
+  `results/strata/strata_hexagons.gpkg` (hexagons in EPSG:4326),
+  `results/strata/strata_map.csv` (scenario x hexagon: stratum, name,
+  colour, typical hexagon, stability, the three largest crop shares) and
+  `results/strata/strata_scenarios.csv` (button label and settings per
+  scenario). Names and colours come from the same functions as the plots
+  (`strata_names()`, `scenario_colours()`), so map and plots agree.

@@ -1,0 +1,124 @@
+# Names and colours of the strata, shared by the strata plots
+# (R/site_strata.R) and the export for the interactive map of the Quarto
+# report (target strata_map_export), so the two cannot diverge.
+#
+# - results/strata/strata_hexagons.gpkg: every hexagon of any scenario
+#   (hex, polygon in EPSG:4326)
+# - results/strata/strata_map.csv: scenario x hexagon: stratum, name,
+#   colour, medoid, stability, the three largest crop shares
+# - results/strata/strata_scenarios.csv: per scenario a button label and
+#   its settings (k, crop_weight, first_year, last_year)
+
+# colours of the strata of one scenario, in the order of the strata
+# (palette: scenario_colours())
+strata_palette <- function(palette, name) {
+  palette |> filter(scenario == !!name) |> arrange(stratum) |> pull(colour)
+}
+
+# names of the strata of one scenario (paths of its site_strata branch):
+# the two site properties farthest from the average (weighted by their
+# importance) and the crop most over-represented; label = name with the
+# share of the arable land and the stability, as in the legend of the plots
+# (needs the legend of use_context())
+strata_names <- function(paths, variables) {
+  path <- \(part) paths[str_detect(paths, str_c("strata_", part, "\\.parquet$"))]
+  hexagons <- arrow::read_parquet(path("hexagons"))
+  profiles <- arrow::read_parquet(path("profiles")) |>
+    left_join(variables |> select(variable = name, short), by = "variable")
+  strata_crops <- arrow::read_parquet(path("crops"))
+  stability <- arrow::read_parquet(path("stability"))
+
+  names_site <- profiles |>
+    slice_max(abs(score) * weight, n = 2, by = stratum, with_ties = FALSE) |>
+    arrange(stratum, desc(abs(score) * weight)) |>
+    summarise(site = str_flatten(str_c(short, if_else(score > 0, " \u2191", " \u2193")), " \u00B7 "),
+              .by = stratum)
+  names_crop <- strata_crops |>
+    slice_max(ratio, n = 1, by = stratum, with_ties = FALSE) |>
+    left_join(legend |> select(value, class), by = "value") |>
+    select(stratum, crop = class)
+  hexagons |>
+    summarise(base = sum(base), .by = stratum) |>
+    mutate(share = base / sum(base)) |>
+    left_join(names_site, by = "stratum") |>
+    left_join(names_crop, by = "stratum") |>
+    left_join(stability, by = "stratum") |>
+    arrange(stratum) |>
+    mutate(
+      name = str_c(site, " \u00B7 ", crop),
+      label = str_c(stratum, ": ", name, " (", scales::label_percent(accuracy = 1)(share),
+                    "; stability ", scales::label_number(accuracy = 0.01)(jaccard), ")")
+    )
+}
+
+# short label of a scenario for a button, e.g. "8 largest crops, 8 strata",
+# "plus potatoes and vegetables, 11 strata", "site only, 8 strata",
+# "8 largest crops, 8 strata, 2017-2020"
+scenario_label <- function(scenario, definitions) {
+  extra <- str_to_lower(legend$class[match(scenario$extra_crops[[1]], legend$value)])
+  crops <- if (scenario$crop_weight == 0) {
+    "site only"
+  } else if (length(extra) > 0) {
+    str_c("plus ", str_flatten_comma(extra, " and "))
+  } else {
+    str_c(definitions$site_map_crops, " largest crops")
+  }
+  years <- scenario$years[[1]]
+  period <- if (!identical(as.integer(years), as.integer(range(definitions$years)))) {
+    str_c(", ", str_flatten(years, "\u2013"))
+  }
+  str_c(crops, ", ", scenario$k, " strata", period)
+}
+
+export_strata_map <- function(site_strata, scenarios, variables, definitions, legend_file,
+                              states) {
+  use_context(definitions, legend_file, states)
+  palette <- scenario_colours(site_strata, scenarios)
+
+  map_rows <- map(seq_len(nrow(scenarios)), \(i) {
+    name <- scenarios$name[i]
+    paths <- site_strata[str_detect(site_strata, str_c("/", name, "/"))]
+    path <- \(part) paths[str_detect(paths, str_c("strata_", part, "\\.parquet$"))]
+    colours <- strata_palette(palette, name)
+    medoids <- arrow::read_parquet(path("medoids"))
+    # the three largest crop shares of each stratum
+    crops <- arrow::read_parquet(path("crops")) |>
+      left_join(legend |> select(value, class), by = "value") |>
+      slice_max(share, n = 3, by = stratum, with_ties = FALSE) |>
+      arrange(stratum, desc(share)) |>
+      summarise(crops = str_flatten_comma(str_c(
+        str_to_lower(class), " ", round(100 * share), " %"
+      )), .by = stratum)
+    strata <- strata_names(paths, variables) |>
+      left_join(crops, by = "stratum") |>
+      transmute(stratum, name, colour = str_to_upper(colours[stratum]),
+                stability = round(jaccard, 2), crops)
+    arrow::read_parquet(path("hexagons")) |>
+      transmute(scenario = name, hex, stratum = as.integer(stratum),
+                medoid = hex %in% medoids$hex) |>
+      left_join(strata, by = "stratum") |>
+      select(scenario, hex, stratum, name, colour, medoid, stability, crops) |>
+      arrange(hex)
+  }) |>
+    list_rbind()
+
+  scenario_rows <- map(seq_len(nrow(scenarios)), \(i) {
+    sc <- scenarios[i, ]
+    tibble(scenario = sc$name, label = scenario_label(sc, definitions), k = sc$k,
+           crop_weight = sc$crop_weight, first_year = sc$years[[1]][1],
+           last_year = sc$years[[1]][2])
+  }) |>
+    list_rbind()
+
+  hexagons <- site_hexagons(states, definitions$site_strata_hex_km2) |>
+    filter(hex %in% map_rows$hex) |>
+    st_transform(4326)
+
+  dir.create("results/strata", showWarnings = FALSE, recursive = TRUE)
+  paths <- file.path("results/strata",
+                     c("strata_hexagons.gpkg", "strata_map.csv", "strata_scenarios.csv"))
+  st_write(hexagons, paths[1], layer = "strata_hexagons", delete_dsn = TRUE, quiet = TRUE)
+  write_csv(map_rows, paths[2], na = "")
+  write_csv(scenario_rows, paths[3], na = "")
+  paths
+}

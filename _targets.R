@@ -280,6 +280,14 @@ list(
                          states, crop_accuracy),
     format = "file"
   ),
+  # the strata of all scenarios for the interactive map of the Quarto report
+  # (R/strata_export.R)
+  tar_target(
+    strata_map_export,
+    export_strata_map(site_strata, strata_scenarios, site_registry, settings_site_strata,
+                      legend_file, states),
+    format = "file"
+  ),
   tar_target(
     plots_strata_scenarios,
     compare_strata_scenarios(site_strata, strata_scenarios, definitions, states),

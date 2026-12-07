@@ -77,10 +77,11 @@ scenario_colours <- function(site_strata, scenarios) {
       ))
   }) |>
     list_rbind()
-  bind_rows(
-    tibble(scenario = scenarios$name[1], stratum = seq_len(k_base), colour = colours[seq_len(k_base)]),
-    others |> select(scenario, stratum, colour)
-  )
+  first <- tibble(scenario = scenarios$name[1], stratum = seq_len(k_base),
+                  colour = colours[seq_len(k_base)])
+  # (a single scenario: no others to match)
+  if (nrow(others) == 0) return(first)
+  bind_rows(first, others |> select(scenario, stratum, colour))
 }
 
 # the hexagons of each scenario (paths of target site_strata)

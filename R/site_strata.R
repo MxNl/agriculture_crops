@@ -255,7 +255,7 @@ plot_site_strata <- function(site_strata, scenario, palette, variables, definiti
   stability <- arrow::read_parquet(site_strata[5])
   medoids <- arrow::read_parquet(site_strata[6])
   k <- max(hexagons$stratum)
-  colours <- palette |> filter(scenario == !!scenario$name) |> arrange(stratum) |> pull(colour)
+  colours <- strata_palette(palette, scenario$name)
   crops <- strata_crops |>
     summarise(area = sum(area), .by = value) |>
     left_join(legend |> select(value, class, colour), by = "value") |>
@@ -268,30 +268,8 @@ plot_site_strata <- function(site_strata, scenario, palette, variables, definiti
     "(ISRIC), DWD, Hengl & Parente (2021), KIT. Borders: Natural Earth."
   )
 
-  # names: the two site properties farthest from the average (weighted by
-  # their importance) and the crop most over-represented
-  names_site <- profiles |>
-    slice_max(abs(score) * weight, n = 2, by = stratum, with_ties = FALSE) |>
-    arrange(stratum, desc(abs(score) * weight)) |>
-    summarise(site = str_flatten(str_c(short, if_else(score > 0, " \u2191", " \u2193")), " \u00B7 "),
-              .by = stratum)
-  names_crop <- strata_crops |>
-    slice_max(ratio, n = 1, by = stratum, with_ties = FALSE) |>
-    left_join(legend |> select(value, class), by = "value") |>
-    select(stratum, crop = class)
-  strata <- hexagons |>
-    summarise(base = sum(base), .by = stratum) |>
-    mutate(share = base / sum(base)) |>
-    left_join(names_site, by = "stratum") |>
-    left_join(names_crop, by = "stratum") |>
-    left_join(stability, by = "stratum") |>
-    arrange(stratum) |>
-    mutate(
-      label = str_c(stratum, ": ", site, " \u00B7 ", crop, " (",
-                    scales::label_percent(accuracy = 1)(share), "; stability ",
-                    scales::label_number(accuracy = 0.01)(jaccard), ")"),
-      axis = str_c("{", colours[stratum], " \u25A0} ", stratum)
-    )
+  strata <- strata_names(site_strata, variables) |>
+    mutate(axis = str_c("{", colours[stratum], " \u25A0} ", stratum))
 
   # 1. map and profiles
   hex_sf <- site_hexagons(states, definitions$site_strata_hex_km2) |>
@@ -300,11 +278,9 @@ plot_site_strata <- function(site_strata, scenario, palette, variables, definiti
     ggplot() +
     geom_sf(aes(fill = factor(stratum)), colour = NA) +
     geom_sf(data = states, fill = NA, colour = "grey30", linewidth = 0.15) +
-    # the typical hexagon of each stratum, with its number
+    # the typical hexagon of each stratum
     geom_sf(data = hex_sf |> filter(hex %in% medoids$hex), fill = NA, colour = "black",
             linewidth = 0.6) +
-    geom_sf_text(aes(label = stratum), data = hex_sf |> filter(hex %in% medoids$hex),
-                 size = 2.6, fontface = "bold", nudge_y = 9000) +
     scale_fill_manual(values = colours, labels = strata$label, name = NULL) +
     coord_sf(datum = NA) +
     guides(fill = guide_legend(ncol = 1)) +
