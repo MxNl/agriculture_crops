@@ -1,0 +1,37 @@
+# agriculture_crops
+
+Crop maps, field sizes, site profiles, models of the crop locations and
+strata of the German arable land for a PLAP-like selection of field sites.
+The pipeline is a [targets](https://docs.ropensci.org/targets/) pipeline
+(`_targets.R`); its settings are in `definitions.yml`, local paths in
+`definitions.local.yml` (not in git).
+
+```r
+targets::tar_make()
+```
+
+The methods are documented as architecture decision records in
+[`docs/adr/`](docs/adr/README.md), the pipeline diagrams in
+[`docs/diagrams/`](docs/diagrams/README.md).
+
+## Outputs
+
+- `plots/`: the figures, in numbered folders by topic (ADR 25), from
+  `01_crop_maps` to `09_strata`
+- `results/`: tables and rasters of the analyses, e.g. the site table,
+  the models (`results/models/`) and the strata per scenario
+  (`results/strata/<scenario>/`)
+
+### Strata for the interactive map of the Quarto report
+
+Written by target `strata_map_export` (`R/strata_export.R`); stratum
+numbers, names and colours are those of the plots
+`plots/09_strata/site_strata_<scenario>.png`.
+
+| File | Content |
+|---|---|
+| `results/strata/strata_hexagons.gpkg` | one feature per hexagon of any scenario: `hex` and the polygon in EPSG:4326 (layer `strata_hexagons`) |
+| `results/strata/strata_map.csv` | one row per scenario and hexagon: `scenario`, `hex`, `stratum`, `name`, `colour` (#RRGGBB, matched across scenarios), `medoid` (typical hexagon of the stratum), `stability` (mean Jaccard index in the bootstrap), `crops` (the three largest crop shares of the stratum) |
+| `results/strata/strata_scenarios.csv` | one row per scenario in the order of `site_strata_scenarios`: `scenario`, `label` (for a button), `k`, `crop_weight`, `first_year`, `last_year` |
+
+The CSV files are UTF-8, comma-separated, with a decimal point.
