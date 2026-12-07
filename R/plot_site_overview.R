@@ -8,8 +8,9 @@
 #   with crops and properties ordered by similarity (dendrograms)
 # - plots/site_profile_shapes.png: per crop (one row of panels) the shift of
 #   each property as a filled area around 0, a compact profile shape
-# - plots/site_regions.png: site regions of the arable land (map), their
-#   site properties and crop mix
+# - plots/site_regions_k<k>.png: site regions of the arable land (map), their
+#   site properties and crop mix, per k of site_regions_k;
+#   site_regions_k_choice.png the silhouette and explained variance per k
 
 # colours of the property groups
 site_group_colours <- c(
@@ -277,128 +278,123 @@ plot_site_overview <- function(site_importance, site_profiles, site_regions, var
             width = 3 + 0.85 * nlevels(crops$crop_label), height = 4 + 0.22 * nrow(shape_vars),
             dpi = 300, bg = "white")
 
-  # 3. site regions ------------------------------------------------------------------------
-  points <- arrow::read_parquet(site_regions[1]) |> filter(!is.na(region))
-  region_profiles <- arrow::read_parquet(site_regions[2]) |> left_join(info, by = "variable")
-  region_crops <- arrow::read_parquet(site_regions[3])
-  diagnostics <- arrow::read_parquet(site_regions[4])
-  k <- max(points$region)
-  k_text <- if (is.numeric(definitions$site_regions_k)) {
-    str_glue("{k} regions (set in definitions.yml; silhouette and explained variance of ",
-             "k = {min(diagnostics$k)}\u2013{max(diagnostics$k)} in site_regions_k.png)")
-  } else {
-    str_glue("{k} regions: the number with the clearest separation (largest mean silhouette ",
-             "width of k = {min(diagnostics$k)}\u2013{max(diagnostics$k)})")
-  }
-  # Okabe-Ito: distinct and colour-blind safe (up to 8 regions)
-  okabe_ito <- c("#E69F00", "#56B4E9", "#009E73", "#F0E442", "#0072B2", "#D55E00",
-                 "#CC79A7", "#7F7F7F")
-  region_colours <- if (k <= 8) okabe_ito[seq_len(k)] else {
-    scico::scico(k, palette = "batlow", categorical = TRUE)
-  }
-
-  # region names: the three properties farthest from the average, with
-  # direction
-  region_names <- region_profiles |>
-    slice_max(abs(score), n = 3, by = region, with_ties = FALSE) |>
-    arrange(region, desc(abs(score))) |>
-    summarise(
-      name = str_flatten(str_c(short, if_else(score > 0, " \u2191", " \u2193")), " \u00B7 "),
-      .by = region
-    ) |>
-    left_join(
-      region_crops |> distinct(region, base_share),
-      by = "region"
-    ) |>
-    mutate(
-      legend = str_c(region, ": ", name, " (", scales::label_percent(accuracy = 1)(base_share), ")"),
-      axis = str_c("{", region_colours[region], " \u25A0} ", region)
+  # 3. site regions, one plot per k ---------------------------------------------------------
+  diagnostics <- arrow::read_parquet(site_regions[str_detect(site_regions, "diagnostics")])
+  for (k in diagnostics$k[diagnostics$chosen]) {
+    file_k <- \(stem) site_regions[str_detect(site_regions, str_c("/", stem, "_k", k, "\\.parquet$"))]
+    points <- arrow::read_parquet(file_k("site_regions")) |> filter(!is.na(region))
+    region_profiles <- arrow::read_parquet(file_k("site_region_profiles")) |>
+      left_join(info, by = "variable")
+    region_crops <- arrow::read_parquet(file_k("site_region_crops"))
+    k_text <- str_glue(
+      "{k} regions (silhouette and explained variance of k = ",
+      "{min(diagnostics$k)}\u2013{max(diagnostics$k)} in site_regions_k_choice.png)"
     )
+    region_colours <- strata_colours(k)
 
-  # map: the most frequent region of the sample points per 2 km cell
-  cell <- 2000
-  map_cells <- points |>
-    mutate(x = (floor(x / cell) + 0.5) * cell, y = (floor(y / cell) + 0.5) * cell) |>
-    count(x, y, region) |>
-    slice_max(n, n = 1, by = c(x, y), with_ties = FALSE) |>
-    # a complete grid for geom_raster (empty cells transparent)
-    complete_raster_axes()
-  plot_map <- map_cells |>
-    ggplot(aes(x, y, fill = factor(region))) +
-    geom_raster(na.rm = TRUE) +
-    geom_borders() +
-    scale_fill_manual(values = region_colours, breaks = as.character(seq_len(k)),
-                      labels = region_names$legend, name = NULL, na.value = NA) +
-    coord_equal() +
-    guides(fill = guide_legend(ncol = 1)) +
-    theme_maps() +
-    theme(legend.position = "bottom", legend.text = element_text(size = rel(0.75)))
+    # region names: the three properties farthest from the average, with
+    # direction
+    region_names <- region_profiles |>
+      slice_max(abs(score), n = 3, by = region, with_ties = FALSE) |>
+      arrange(region, desc(abs(score))) |>
+      summarise(
+        name = str_flatten(str_c(short, if_else(score > 0, " \u2191", " \u2193")), " \u00B7 "),
+        .by = region
+      ) |>
+      left_join(
+        region_crops |> distinct(region, base_share),
+        by = "region"
+      ) |>
+      mutate(
+        legend = str_c(region, ": ", name, " (", scales::label_percent(accuracy = 1)(base_share), ")"),
+        axis = str_c("{", region_colours[region], " \u25A0} ", region)
+      )
 
-  axis_regions <- marquee::element_marquee(
-    hjust = 0.5, style = marquee::classic_style(align = "center", margin = marquee::trbl(0))
-  )
-  # the properties that separate the regions: at least 10 % of their
-  # variance between the regions (eta^2)
-  eta2_min <- 0.1
-  profile_vars <- region_profiles |>
-    distinct(variable, eta2) |>
-    filter(eta2 >= eta2_min) |>
-    pull(variable)
-  plot_profile <- region_profiles |>
-    filter(variable %in% profile_vars) |>
-    mutate(
-      short = factor(short, levels = rev(unique(short[order(group, short)]))),
-      region = factor(region_names$axis[match(region, region_names$region)],
-                      levels = region_names$axis)
-    ) |>
-    ggplot(aes(region, short, fill = score)) +
-    geom_tile(colour = "white", linewidth = 0.4) +
-    scale_fill_gradientn(
-      colours = scico::scico(256, palette = "vik"), limits = c(-1.2, 1.2),
-      oob = scales::squish, name = "Mean score\n(0 = arable land\naverage)"
-    ) +
-    scale_x_discrete(position = "top") +
-    labs(x = NULL, y = NULL,
-         title = str_glue("Site properties separating the regions (\u2265 {eta2_min * 100}% ",
-                          "of their variance between regions)")) +
-    theme_charts() +
-    theme(panel.grid = element_blank(), axis.text.x.top = axis_regions,
-          plot.title = element_text(size = rel(0.9)))
+    # map: the most frequent region of the sample points per 2 km cell
+    cell <- 2000
+    map_cells <- points |>
+      mutate(x = (floor(x / cell) + 0.5) * cell, y = (floor(y / cell) + 0.5) * cell) |>
+      count(x, y, region) |>
+      slice_max(n, n = 1, by = c(x, y), with_ties = FALSE) |>
+      # a complete grid for geom_raster (empty cells transparent)
+      complete_raster_axes()
+    plot_map <- map_cells |>
+      ggplot(aes(x, y, fill = factor(region))) +
+      geom_raster(na.rm = TRUE) +
+      geom_borders() +
+      scale_fill_manual(values = region_colours, breaks = as.character(seq_len(k)),
+                        labels = region_names$legend, name = NULL, na.value = NA) +
+      coord_equal() +
+      guides(fill = guide_legend(ncol = 1)) +
+      theme_maps() +
+      theme(legend.position = "bottom", legend.text = element_text(size = rel(0.75)))
 
-  plot_mix <- region_crops |>
-    left_join(crops |> select(value, crop_label), by = "value") |>
-    mutate(
-      crop_label = factor(crop_label, levels = rev(levels(crops$crop_label))),
-      region = factor(region_names$axis[match(region, region_names$region)],
-                      levels = region_names$axis)
-    ) |>
-    ggplot(aes(region, crop_label, fill = ratio)) +
-    geom_tile(colour = "white", linewidth = 0.4) +
-    scale_fill_ratio(definitions, name = "Selection ratio\n(1 = as on all\narable land)") +
-    scale_x_discrete(position = "top") +
-    labs(x = NULL, y = NULL, title = "Crops") +
-    theme_charts() +
-    theme(panel.grid = element_blank(), axis.text.x.top = axis_regions,
-          axis.text.y.left = element_crops, plot.title = element_text(size = rel(0.9)))
-
-  plot_regions <- (plot_map | (plot_profile / plot_mix + plot_layout(heights = c(1, 1.8)))) +
-    plot_layout(widths = c(1.2, 1)) +
-    plot_annotation(
-      title = "Site regions of the arable land",
-      subtitle = str_glue(
-        "Arable land grouped into regions of similar site properties (k-means of ",
-        "{nrow(region_profiles |> distinct(variable))} environmental properties, one of each ",
-        "group of correlated ones, as rank scores); {k_text}. Map: the most frequent region ",
-        "per 2 km cell. ",
-        "Right: the regions' mean scores and how often each crop is grown in a region ",
-        "compared with all arable land. Legend: properties farthest from the average ",
-        "and share of the arable land."
-      ),
-      caption = caption_site,
-      theme = theme_charts()
+    axis_regions <- marquee::element_marquee(
+      hjust = 0.5, style = marquee::classic_style(align = "center", margin = marquee::trbl(0))
     )
-  save_plot("plots/site_regions.png", plot_regions, width = 22, height = 16, dpi = 300,
-            bg = "white")
+    # the properties that separate the regions: at least 10 % of their
+    # variance between the regions (eta^2)
+    eta2_min <- 0.1
+    profile_vars <- region_profiles |>
+      distinct(variable, eta2) |>
+      filter(eta2 >= eta2_min) |>
+      pull(variable)
+    plot_profile <- region_profiles |>
+      filter(variable %in% profile_vars) |>
+      mutate(
+        short = factor(short, levels = rev(unique(short[order(group, short)]))),
+        region = factor(region_names$axis[match(region, region_names$region)],
+                        levels = region_names$axis)
+      ) |>
+      ggplot(aes(region, short, fill = score)) +
+      geom_tile(colour = "white", linewidth = 0.4) +
+      scale_fill_gradientn(
+        colours = scico::scico(256, palette = "vik"), limits = c(-1.2, 1.2),
+        oob = scales::squish, name = "Mean score\n(0 = arable land\naverage)"
+      ) +
+      scale_x_discrete(position = "top") +
+      labs(x = NULL, y = NULL,
+           title = str_glue("Site properties separating the regions (\u2265 {eta2_min * 100}% ",
+                            "of their variance between regions)")) +
+      theme_charts() +
+      theme(panel.grid = element_blank(), axis.text.x.top = axis_regions,
+            plot.title = element_text(size = rel(0.9)))
+
+    plot_mix <- region_crops |>
+      left_join(crops |> select(value, crop_label), by = "value") |>
+      mutate(
+        crop_label = factor(crop_label, levels = rev(levels(crops$crop_label))),
+        region = factor(region_names$axis[match(region, region_names$region)],
+                        levels = region_names$axis)
+      ) |>
+      ggplot(aes(region, crop_label, fill = ratio)) +
+      geom_tile(colour = "white", linewidth = 0.4) +
+      scale_fill_ratio(definitions, name = "Selection ratio\n(1 = as on all\narable land)") +
+      scale_x_discrete(position = "top") +
+      labs(x = NULL, y = NULL, title = "Crops") +
+      theme_charts() +
+      theme(panel.grid = element_blank(), axis.text.x.top = axis_regions,
+            axis.text.y.left = element_crops, plot.title = element_text(size = rel(0.9)))
+
+    plot_regions <- (plot_map | (plot_profile / plot_mix + plot_layout(heights = c(1, 1.8)))) +
+      plot_layout(widths = c(1.2, 1)) +
+      plot_annotation(
+        title = str_glue("Site regions of the arable land ({k} regions)"),
+        subtitle = str_glue(
+          "Arable land grouped into regions of similar site properties (k-means of ",
+          "{nrow(region_profiles |> distinct(variable))} environmental properties, one of each ",
+          "group of correlated ones, as rank scores); {k_text}. Map: the most frequent region ",
+          "per 2 km cell. ",
+          "Right: the regions' mean scores and how often each crop is grown in a region ",
+          "compared with all arable land. Legend: properties farthest from the average ",
+          "and share of the arable land."
+        ),
+        caption = caption_site,
+        theme = theme_charts()
+      )
+    save_plot(str_glue("plots/site_regions_k{k}.png"), plot_regions, width = 22, height = 16,
+              dpi = 300, bg = "white")
+  }
 
   # the choice of the number of regions
   plot_k <- diagnostics |>
@@ -418,13 +414,15 @@ plot_site_overview <- function(site_importance, site_profiles, site_regions, var
       subtitle = str_glue(
         "k-means with k regions on a subsample of 50,000 arable points. Silhouette: how much ",
         "closer a point is to its own region than to the nearest other one (\u22121 to 1), ",
-        "the mean of 5,000 points; the chosen k ({k}) is marked. The share of the variance ",
+        "the mean of 5,000 points; the chosen k ({str_flatten(diagnostics$k[diagnostics$chosen], ' and ')}) ",
+        "marked. The share of the variance ",
         "between the regions always grows with k."
       ),
       x = "Number of regions k", y = NULL
     ) +
     theme_charts()
-  save_plot("plots/site_regions_k.png", plot_k, width = 10, height = 8, dpi = 300, bg = "white")
+  save_plot("plots/site_regions_k_choice.png", plot_k, width = 10, height = 8, dpi = 300,
+            bg = "white")
 
   logged_plots()
 }

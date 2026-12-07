@@ -164,12 +164,12 @@ site_sample_seed: 2026
 site_redundancy_r: 0.8
 site_rank_n: 8
 # site regions (clusters of arable land with similar site properties): their
-# number, or "auto" = the k with the largest mean silhouette width within
+# number (one or several), or "auto" = the k with the largest mean silhouette width within
 # site_regions_k_range. The silhouette and the share of explained variance
-# of each k in the range are always shown (plots/site_regions_k.png); where
-# the site properties form a continuum without natural groups, the
-# silhouette only falls with k and k is a choice of resolution
-site_regions_k: 10
+# of each k in the range are always shown (plots/site_regions_k_choice.png);
+# where the site properties form a continuum without natural groups, the
+# silhouette only falls with k and k is a choice of resolution. One map per k
+site_regions_k: [6, 10]
 site_regions_k_range: [4, 15]
 # residual maps: number of fine site types (k-means) for the expected crop
 # share, hexagon area (km2), number of crops mapped (the largest by area)

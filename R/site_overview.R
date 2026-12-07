@@ -236,57 +236,64 @@ compute_site_regions <- function(site_table, site_importance, variables, definit
   arable <- weights$base > 0
   x <- as.matrix(scores[arable, ])
 
-  # number of regions: the k of site_regions_k_range with the largest mean
-  # silhouette width, unless site_regions_k is a number
+  # quality of each k of site_regions_k_range
   diagnostics <- map(seq(definitions$site_regions_k_range[1], definitions$site_regions_k_range[2]),
                      \(k) region_diagnostics(x, k, definitions$site_sample_seed)) |>
     list_rbind()
-  k <- if (is.numeric(definitions$site_regions_k)) {
-    definitions$site_regions_k
+  # numbers of regions: the k of site_regions_k (one or several), or "auto"
+  # = the k of site_regions_k_range with the largest mean silhouette width
+  ks <- if (is.numeric(unlist(definitions$site_regions_k))) {
+    as.integer(unlist(definitions$site_regions_k))
   } else {
     diagnostics$k[which.max(diagnostics$silhouette)]
   }
-  diagnostics$chosen <- diagnostics$k == k
-  message("Site regions: k = ", k, " (mean silhouette ",
-          round(diagnostics$silhouette[diagnostics$chosen], 3), ")")
+  diagnostics$chosen <- diagnostics$k %in% ks
 
-  cluster <- kmeans_large(x, k, definitions$site_sample_seed, nstart = 10)
-  # regions numbered by size (1 = largest share of arable land)
-  sizes <- tapply(weights$base[arable], cluster, sum)
-  renumber <- rank(-sizes, ties.method = "first")
-  region <- rep(NA_integer_, nrow(table))
-  region[arable] <- as.integer(renumber[cluster])
+  dir.create("results", showWarnings = FALSE)
+  paths <- map(ks, \(k) {
+    message("Site regions: k = ", k, " (mean silhouette ",
+            round(diagnostics$silhouette[diagnostics$k == k], 3), ")")
+    cluster <- kmeans_large(x, k, definitions$site_sample_seed, nstart = 10)
+    # regions numbered by size (1 = largest share of arable land)
+    sizes <- tapply(weights$base[arable], cluster, sum)
+    renumber <- rank(-sizes, ties.method = "first")
+    region <- rep(NA_integer_, nrow(table))
+    region[arable] <- as.integer(renumber[cluster])
 
-  # mean score per region and property, and the share of each property's
-  # variance between the regions (eta^2)
-  long <- scores |>
-    mutate(region = region, w = weights$base) |>
-    filter(!is.na(region)) |>
-    pivot_longer(-c(region, w), names_to = "variable", values_to = "score")
-  eta2 <- long |>
-    mutate(mean_all = weighted.mean(score, w), .by = variable) |>
-    mutate(mean_region = weighted.mean(score, w), .by = c(variable, region)) |>
-    summarise(eta2 = sum(w * (mean_region - mean_all)^2) / sum(w * (score - mean_all)^2),
-              .by = variable)
-  profiles <- long |>
-    summarise(score = weighted.mean(score, w), .by = c(region, variable)) |>
-    left_join(eta2, by = "variable")
+    # mean score per region and property, and the share of each property's
+    # variance between the regions (eta^2)
+    long <- scores |>
+      mutate(region = region, w = weights$base) |>
+      filter(!is.na(region)) |>
+      pivot_longer(-c(region, w), names_to = "variable", values_to = "score")
+    eta2 <- long |>
+      mutate(mean_all = weighted.mean(score, w), .by = variable) |>
+      mutate(mean_region = weighted.mean(score, w), .by = c(variable, region)) |>
+      summarise(eta2 = sum(w * (mean_region - mean_all)^2) / sum(w * (score - mean_all)^2),
+                .by = variable)
+    profiles <- long |>
+      summarise(score = weighted.mean(score, w), .by = c(region, variable)) |>
+      left_join(eta2, by = "variable")
 
-  base_share <- class_shares(weights$base, region, seq_len(k))
-  crops <- map(names(weights$crops), \(v) {
-    share <- class_shares(weights$crops[[v]], region, seq_len(k))
-    tibble(value = as.integer(v), region = seq_along(share),
-           crop_share = as.numeric(share), base_share = as.numeric(base_share),
-           ratio = crop_share / base_share)
+    base_share <- class_shares(weights$base, region, seq_len(k))
+    crops <- map(names(weights$crops), \(v) {
+      share <- class_shares(weights$crops[[v]], region, seq_len(k))
+      tibble(value = as.integer(v), region = seq_along(share),
+             crop_share = as.numeric(share), base_share = as.numeric(base_share),
+             ratio = crop_share / base_share)
+    }) |>
+      list_rbind()
+
+    paths_k <- str_c("results/", c("site_regions", "site_region_profiles", "site_region_crops"),
+                     "_k", k, ".parquet")
+    arrow::write_parquet(tibble(point = table$point, x = table$x, y = table$y, region = region),
+                         paths_k[1])
+    arrow::write_parquet(profiles, paths_k[2])
+    arrow::write_parquet(crops, paths_k[3])
+    paths_k
   }) |>
-    list_rbind()
-
-  paths <- c("results/site_regions.parquet", "results/site_region_profiles.parquet",
-             "results/site_region_crops.parquet", "results/site_region_diagnostics.parquet")
-  arrow::write_parquet(tibble(point = table$point, x = table$x, y = table$y, region = region),
-                       paths[1])
-  arrow::write_parquet(profiles, paths[2])
-  arrow::write_parquet(crops, paths[3])
-  arrow::write_parquet(diagnostics, paths[4])
-  paths
+    unlist()
+  path_diagnostics <- "results/site_region_diagnostics.parquet"
+  arrow::write_parquet(diagnostics, path_diagnostics)
+  c(paths, path_diagnostics)
 }
