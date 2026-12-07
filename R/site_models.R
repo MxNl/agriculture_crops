@@ -45,12 +45,12 @@ prepare_model_data <- function(site_table, site_importance, variables, definitio
   candidates <- variables |>
     filter(type == "numeric", name %in% groups$variable) |>
     filter(map_lgl(name, \(n) mean(!is.na(table[[n]])) >= 0.5))
-  numeric <- variable_groups(table, candidates, definitions$site_model_redundancy_r,
-                             definitions$site_sample_seed) |>
+  model_groups <- variable_groups(table, candidates, definitions$site_model_redundancy_r,
+                                  definitions$site_sample_seed) |>
     filter(str_starts(group, "g")) |>
     left_join(importance, by = "variable") |>
-    slice_max(mean_importance, n = 1, by = group, with_ties = FALSE) |>
-    pull(variable)
+    mutate(representative = variable[which.max(mean_importance)], .by = group)
+  numeric <- unique(model_groups$representative)
   message("Model predictors (numeric): ", str_flatten_comma(numeric))
 
   # categorical properties: of two nearly identical ones (Cramer's V >= 0.8)
@@ -88,14 +88,16 @@ prepare_model_data <- function(site_table, site_importance, variables, definitio
   data$fold <- as.integer(fold_of[block])
 
   dir.create("results/models", showWarnings = FALSE, recursive = TRUE)
-  path <- "results/models/model_data.parquet"
-  arrow::write_parquet(data, path)
-  path
+  paths <- c("results/models/model_data.parquet", "results/models/model_groups.parquet")
+  arrow::write_parquet(data, paths[1])
+  # the properties each predictor stands for (for the labels of the plots)
+  arrow::write_parquet(model_groups |> select(variable, representative), paths[2])
+  paths
 }
 
 # the crops of the model data (target model_crops)
 model_crops <- function(model_data) {
-  names <- names(arrow::open_dataset(model_data))
+  names <- names(arrow::open_dataset(model_data[1]))
   as.integer(str_remove(names[str_starts(names, "crop_")], "crop_"))
 }
 
@@ -157,7 +159,7 @@ weighted_r2 <- function(observed, predicted, w) {
 }
 
 fit_crop_models <- function(model_data, crop, definitions) {
-  data <- arrow::read_parquet(model_data) |>
+  data <- arrow::read_parquet(model_data[1]) |>
     mutate(across(where(is.character), as.factor))
   crop_col <- str_c("crop_", crop)
   predictors <- model_predictors(data)
@@ -234,7 +236,7 @@ fit_crop_models <- function(model_data, crop, definitions) {
 
 # plots ------------------------------------------------------------------------------------
 
-plot_site_models <- function(model_files, variables, definitions, legend_file) {
+plot_site_models <- function(model_files, model_data, variables, definitions, legend_file) {
   use_context(definitions, legend_file)
   start_plot_log()
   results <- map(model_files, readRDS)
@@ -243,7 +245,23 @@ plot_site_models <- function(model_files, variables, definitions, legend_file) {
   curves <- map(results, "curves") |> list_rbind()
   national <- tibble(value = performance$value, national = map_dbl(results, "national"))
 
-  info <- variables |> select(variable = name, short, group)
+  # labels: a predictor with the properties of its group, e.g. "Frost days
+  # (+ Temperature, Veg. period begin)"
+  members <- arrow::read_parquet(model_data[2]) |>
+    filter(variable != representative) |>
+    left_join(variables |> select(variable = name, member = short), by = "variable") |>
+    summarise(members = str_flatten_comma(member), .by = representative)
+  info <- variables |>
+    select(variable = name, short, group)
+  # the curve panels name the group members too
+  info_groups <- info |>
+    left_join(members, by = c("variable" = "representative")) |>
+    mutate(short = if_else(is.na(members), short, str_c(short, " (+ ", members, ")")))
+  note_groups <- members |>
+    left_join(info |> select(representative = variable, short), by = "representative") |>
+    transmute(text = str_c(short, ": also ", members)) |>
+    pull(text) |>
+    str_flatten("; ")
   theme_levels <- names(site_group_colours)
   crops <- importance |>
     summarise(weight = 1, .by = value) |>
@@ -306,7 +324,12 @@ plot_site_models <- function(model_files, variables, definitions, legend_file) {
         "the crop, as a share of the crop's total. GAM: mean absolute SHAP value (the ",
         "centred term of the property); random forest: permutation importance. {sample_text}."
       ),
-      caption = caption_models, x = NULL, y = NULL
+      caption = str_c(
+        str_wrap(str_c("Each property stands for the properties correlated with it ",
+                       "(|r| \u2265 ", definitions$site_model_redundancy_r, "): ", note_groups, "."), 220),
+        "\n", caption_models
+      ),
+      x = NULL, y = NULL
     ) +
     theme_charts() +
     theme(
@@ -329,11 +352,11 @@ plot_site_models <- function(model_files, variables, definitions, legend_file) {
     mutate(rank = row_number(), .by = value)
   d <- curves |>
     inner_join(top |> select(value, variable, rank), by = c("value", "variable")) |>
-    left_join(info, by = "variable") |>
+    left_join(info_groups, by = "variable") |>
     left_join(legend |> select(value, class, colour), by = "value") |>
     left_join(national, by = "value") |>
     mutate(
-      panel = str_c(class, ": ", short),
+      panel = str_wrap(str_c(class, ": ", short), 45),
       panel = factor(panel, levels = unique(panel[order(match(value, performance$value), rank)]))
     )
   plot_curves <- d |>

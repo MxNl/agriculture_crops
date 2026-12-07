@@ -39,6 +39,12 @@ follow.
 - Spatial block cross-validation: blocks of `site_model_block_km` (50 km)
   in `site_model_folds` (5) folds; the weighted R² of the shares on the
   held-out blocks for both models.
+- Each predictor stands for its group: the plots name the group members
+  (curve panels: "Frost days (+ Temperature, …)"; importance plot: a note
+  below). Checked on 200,000 real sample points: with the stricter grouping
+  the artefacts of the first version disappeared (winter rye: aquifer and
+  rock 40 % each; sugar beet: share falling with degree days), at the same
+  cross-validated R².
 - Plots: importance per crop and property (share of the crop's total, both
   models), and the GAM response curves of each crop's four most important
   numeric properties.

@@ -251,7 +251,7 @@ list(
   ),
   tar_target(
     plots_site_models,
-    plot_site_models(model_crop, site_registry, definitions, legend_file),
+    plot_site_models(model_crop, model_data, site_registry, definitions, legend_file),
     format = "file"
   ),
   # crop shares compared with what the sites suggest (R/site_residuals.R)
