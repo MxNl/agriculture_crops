@@ -416,7 +416,7 @@ plot_specialty_regions <- function(thuenen_legend_file, definitions, legend_file
     )
 
   save_plot(
-    str_glue("plots/specialty_regions_{ctm_year}.png"),
+    str_glue("plots/03_specialty_regions/specialty_regions_{ctm_year}.png"),
     plot_specialty,
     width = 16, height = 4.2 * n_panel_rows + 2, dpi = 300, bg = "white"
   )

@@ -251,7 +251,8 @@ fit_crop_models <- function(model_data, crop, definitions) {
 
 # plots ------------------------------------------------------------------------------------
 
-plot_site_models <- function(model_files, model_data, variables, definitions, legend_file) {
+plot_site_models <- function(model_files, model_data, variables, definitions, legend_file,
+                             accuracy) {
   use_context(definitions, legend_file)
   start_plot_log()
   results <- map(model_files, readRDS)
@@ -282,10 +283,12 @@ plot_site_models <- function(model_files, model_data, variables, definitions, le
     summarise(weight = 1, .by = value) |>
     left_join(legend |> select(value, class, colour), by = "value") |>
     left_join(performance, by = "value") |>
+    left_join(read_crop_accuracy(accuracy), by = "value") |>
     mutate(crop_label = str_c(
       "{", colour, " \u25A0} ", class, " (R\u00B2 ",
       scales::label_number(accuracy = 0.01)(r2_gam), " / ",
-      scales::label_number(accuracy = 0.01)(r2_forest), ")"
+      scales::label_number(accuracy = 0.01)(r2_forest), "; map F1 ",
+      scales::label_number(accuracy = 0.01)(f1), ")"
     ))
   # crops in the order of the files (largest first)
   crops <- crops[match(performance$value, crops$value), ] |>
@@ -300,7 +303,8 @@ plot_site_models <- function(model_files, model_data, variables, definitions, le
   sample_text <- str_glue(
     "{scales::label_comma()(definitions$site_model_n)} random arable sample points; ",
     "R\u00B2: GAM / random forest, spatial cross-validation ({definitions$site_model_folds} ",
-    "folds of {definitions$site_model_block_km} km blocks)"
+    "folds of {definitions$site_model_block_km} km blocks); map F1: accuracy of the DLR crop ",
+    "map for the crop (mean F1 score of the years, DLR)"
   )
 
   # 1. importance: share of the crop's total, GAM SHAP and forest permutation
@@ -356,7 +360,7 @@ plot_site_models <- function(model_files, model_data, variables, definitions, le
       legend.key.width = unit(2.5, "cm"),
       legend.title.position = "top"
     )
-  save_plot("plots/site_models_importance.png", plot_importance,
+  save_plot("plots/08_site_models/site_models_importance.png", plot_importance,
             width = 5 + 0.38 * length(order_vars), height = 5 + 0.9 * nrow(crops),
             dpi = 300, bg = "white")
 
@@ -393,7 +397,7 @@ plot_site_models <- function(model_files, model_data, variables, definitions, le
     ) +
     theme_charts() +
     theme(strip.text = element_text(face = "bold", size = rel(0.75)))
-  save_plot("plots/site_models_curves.png", plot_curves, width = 16,
+  save_plot("plots/08_site_models/site_models_curves.png", plot_curves, width = 16,
             height = 2.5 + 3 * ceiling(nlevels(d$panel) / 4), dpi = 300, bg = "white")
 
   logged_plots()

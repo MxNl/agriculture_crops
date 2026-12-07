@@ -200,15 +200,27 @@ site_strata_k: 10
 site_strata_k_range: [4, 20]
 site_strata_crop_weight: 0.5
 # strata scenarios: the crops beside the site_map_crops largest (extra_crops,
-# from site_crops_extra), whether every crop counts equally (true) or by
-# its area (false)
-# and the number of strata k (else site_strata_k). The first is the reference
-# of the comparisons and of the colours: a stratum of another scenario gets
-# the colour of the reference stratum it overlaps most
+# from site_crops_extra), whether every crop counts equally (true) or by its
+# area (false), the number of strata k (else site_strata_k), the weight of
+# the crop mix (crop_weight, else site_strata_crop_weight; 0 = site only)
+# and the years of the crop mix (first and last, else all years). The first
+# is the reference of the colours: a stratum of another scenario gets the
+# colour of the reference stratum it overlaps most
 site_strata_scenarios:
   - {name: top_crops_k8, extra_crops: [], equal_weights: false, k: 8}
   - {name: top_crops_k11, extra_crops: [], equal_weights: false, k: 11}
   - {name: with_potatoes_vegetables_k11, extra_crops: [50, 120], equal_weights: true, k: 11}
+  - {name: site_only_k8, extra_crops: [], equal_weights: false, k: 8, crop_weight: 0}
+  - {name: top_crops_k8_2017_2020, extra_crops: [], equal_weights: false, k: 8, years: [2017, 2020]}
+  - {name: top_crops_k8_2021_2025, extra_crops: [], equal_weights: false, k: 8, years: [2021, 2025]}
+# the pairs of scenarios compared (map of the changed hexagons, cross table)
+site_strata_comparisons:
+  - [top_crops_k8, top_crops_k11]
+  - [top_crops_k11, with_potatoes_vegetables_k11]
+  - [top_crops_k8, site_only_k8]
+  - [top_crops_k8_2017_2020, top_crops_k8_2021_2025]
+# bootstrap reclusterings for the stability of the strata
+site_strata_bootstrap: 50
 # soil-climate regions of the JKI (Boden-Klima-Raeume, Rossberg et al. 2007)
 # for the comparison with the strata: whether to compare (false while the
 # map is not on the fileshare; the JKI geoportal answered HTTP 503 in

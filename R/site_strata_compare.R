@@ -8,8 +8,8 @@
 #   scenario) with the largest overlap, as Jaccard index of their arable
 #   area (overlap / union; 1 = same shape)
 #
-# Plots: plots/site_strata_scenarios_<a>_vs_<b>.png (every pair of
-# scenarios), plots/site_strata_bkr_<scenario>.png
+# Plots: plots/site_strata_scenarios_<a>_vs_<b>.png (the pairs of
+# site_strata_comparisons), plots/site_strata_bkr_<scenario>.png
 
 # Tableau 10 (extended to 12): clearly distinct colours for the strata
 strata_colours <- function(k) {
@@ -97,7 +97,8 @@ compare_strata_scenarios <- function(site_strata, scenarios, definitions, states
   start_plot_log()
   hexagons <- strata_hexagons(site_strata, scenarios)
   palette <- scenario_colours(site_strata, scenarios)
-  pairs <- combn(scenarios$name, 2, simplify = FALSE)
+  # the pairs of site_strata_comparisons (each a pair of scenario names)
+  pairs <- map(definitions$site_strata_comparisons, as.character)
 
   plots <- map(pairs, \(pair) {
     base_name <- pair[1]
@@ -155,7 +156,7 @@ compare_strata_scenarios <- function(site_strata, scenarios, definitions, states
       )
   })
   walk2(plots, pairs, \(p, pair) {
-    save_plot(str_glue("plots/site_strata_scenarios_{pair[1]}_vs_{pair[2]}.png"), p, width = 18,
+    save_plot(str_glue("plots/09_strata/site_strata_scenarios_{pair[1]}_vs_{pair[2]}.png"), p, width = 18,
               height = 10, dpi = 300, bg = "white")
   })
   logged_plots()
@@ -245,7 +246,7 @@ compare_strata_bkr <- function(site_strata, scenarios, bkr, definitions, states)
         caption = "Soil-climate regions: JKI (Ro\u00DFberg, Michel, Graf, Neukampf 2007).",
         theme = theme_charts()
       )
-    save_plot(str_glue("plots/site_strata_bkr_{name}.png"), plot, width = 20, height = 12,
+    save_plot(str_glue("plots/09_strata/site_strata_bkr_{name}.png"), plot, width = 20, height = 12,
               dpi = 300, bg = "white")
     tibble(scenario = name, ari = ari, cramers_v = v)
   }) |>

@@ -214,7 +214,7 @@ plot_crop_change <- function(change_stats, pixel_count_files, definitions, legen
     "vs {period_label(period_second)}"
   )
   path_change <- str_glue(
-    "plots/crop_change_{min(period_first)}-{max(period_first)}_vs_",
+    "plots/02_crop_change/crop_change_{min(period_first)}-{max(period_first)}_vs_",
     "{min(period_second)}-{max(period_second)}"
   )
 
@@ -322,7 +322,7 @@ plot_crop_change <- function(change_stats, pixel_count_files, definitions, legen
   )
 
   save_plot(
-    str_glue("plots/crop_repeat_{span}.png"),
+    str_glue("plots/02_crop_change/crop_repeat_{span}.png"),
     plot_repeat,
     width = 16, height = 7, dpi = 300, bg = "white"
   )
@@ -339,7 +339,7 @@ plot_crop_change <- function(change_stats, pixel_count_files, definitions, legen
     set_names(str_c("crop_", change_crops$value))
 
   save_plot(
-    str_glue("plots/crop_repeat_{span}_hex.png"),
+    str_glue("plots/02_crop_change/crop_repeat_{span}_hex.png"),
     plot_crop_hex(
       hex_values = hex_to_long(hex_mean_years, "fill"),
       facets = crop_facets(national_repeat),
@@ -469,7 +469,7 @@ plot_crop_change <- function(change_stats, pixel_count_files, definitions, legen
     )
 
   save_plot(
-    str_glue("plots/crop_rotation_{span}.png"),
+    str_glue("plots/02_crop_change/crop_rotation_{span}.png"),
     plot_rotation,
     width = 12, height = 9, dpi = 300, bg = "white"
   )

@@ -29,7 +29,7 @@ data-driven regions with expert labels).
   areas with the same setting.
 - `site_strata_k` (10) strata. Diagnostics for k = 4–20 (silhouette,
   explained variance) and the coverage of the top crops' area by the
-  largest strata (`plots/site_strata_k.png`).
+  largest strata (`plots/09_strata/site_strata_k_<scenario>.png`).
 - Names from the two most distinctive site properties (weighted by
   importance) and the most over-represented crop, as a starting point for
   expert labels.
@@ -41,7 +41,26 @@ data-driven regions with expert labels).
   - `with_potatoes_vegetables`: plus potatoes and vegetables
     (`site_crops_extra`, modelled in addition) for their high pesticide
     pressure, every crop equally (importance and standardised shares), as
-    area weights would leave them about 2 % of the weight.
+    area weights would leave them about 2 % of the weight;
+  - `site_only_k8`: crop weight 0, the strata from the site alone, to see
+    how much the crop mix shapes them;
+  - `top_crops_k8_2017_2020` and `top_crops_k8_2021_2025`: the crop mix of
+    two periods only (`years`), to check that the strata are stable in time.
+- Per scenario optional `crop_weight` and `years` override
+  `site_strata_crop_weight` and the full period.
+- Stability (Hennig 2007, as in `fpc::clusterboot`): the hexagons are
+  resampled `site_strata_bootstrap` (50) times with replacement, reclustered,
+  and per stratum the mean Jaccard index with its best-matching new cluster
+  is given (> 0.75 stable, < 0.5 dissolved) in the legend and the k figure.
+- Typical hexagon (medoid) per stratum: the hexagon closest to the stratum
+  mean in the clustering space, outlined on the map, with the mean distance
+  of the stratum's hexagons as spread
+  (`results/strata/<scenario>/strata_medoids.parquet`). A first candidate
+  area for the field sites, before the vulnerability step.
+- Map accuracy: the F1 score of each crop class in the DLR maps (mean over
+  the years, `ACCURACIES_CropTypes_Germany.txt`) is shown with the crops in
+  the strata and model figures, so classes with weaker maps (forage,
+  other winter cereals) are read with care.
 - Each scenario has its own number of strata `k`; in December 2026 chosen
   from the silhouette peaks on the v2.1 data: `top_crops` with 8 and 11,
   `with_potatoes_vegetables` with 11 (site regions: 10).
@@ -51,12 +70,13 @@ data-driven regions with expert labels).
   (splits) lighter and darker shades, strata without a counterpart
   (Jaccard < 0.15) colours of their own. Similar strata thus look alike
   across the maps, and the nesting of 8 and 11 strata is visible.
-- Comparisons (`plots/site_strata_scenarios_<a>_vs_<b>.png` for every pair,
-  `plots/site_strata_bkr_<scenario>.png`): agreement of two partitions of
+- Comparisons (`plots/09_strata/site_strata_scenarios_<a>_vs_<b>.png` for
+  the pairs in `site_strata_comparisons`,
+  `plots/09_strata/site_strata_bkr_<scenario>.png` when `bkr_compare`): agreement of two partitions of
   the hexagons as adjusted Rand index and Cramér's V; shape matching as the
   best-matching class of the other partition per stratum by the Jaccard
-  index of their arable area (overlap / union). Every pair of scenarios,
-  and each scenario with the soil-climate regions of the JKI (Boden-Klima-Räume,
+  index of their arable area (overlap / union). The pairs of scenarios in
+  `site_strata_comparisons`, and each scenario with the soil-climate regions of the JKI (Boden-Klima-Räume,
   Roßberg et al. 2007; `bkr_path`, `bkr_field`; region of a hexagon: the
   one its centre lies in).
 
@@ -77,3 +97,12 @@ data-driven regions with expert labels).
 - The non-site drivers are left out of the models and the strata: whether
   the crops follow processing and biogas plants and livestock, or these the
   crops, is not clear.
+- Stability on 200,000 real points (v2.0, 50 resamples): mean Jaccard
+  0.53–0.59 per scenario. With 8 strata the maize stratum of the northwest
+  (0.87) and the rye stratum of the northeast (0.72) are stable, the loess
+  and sugar-beet strata (0.40–0.45) are not: they are close to each other
+  and trade hexagons. The strata are thus a basis for the expert labelling
+  rather than fixed units; unstable neighbours are candidates for merging.
+- Time: 2017–2020 against 2021–2025 gives an adjusted Rand index of 0.56;
+  most strata keep 77–93 % of their area, two split between two strata of
+  the other period.

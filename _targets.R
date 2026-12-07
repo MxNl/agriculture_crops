@@ -68,6 +68,8 @@ list(
   # settings changed
   tar_target(definitions, read_definitions(definitions_file), cue = tar_cue(mode = "always")),
   tar_target(legend_file, download_croptypes_legend(), format = "file"),
+  # class accuracies of the maps (F1 scores), shown next to the crops
+  tar_target(crop_accuracy, download_croptypes_accuracy(), format = "file"),
   tar_target(states, read_states(definitions$crs_reference)),
 
   # settings of the long-running steps, so they rerun only when these change
@@ -254,14 +256,15 @@ list(
   ),
   tar_target(
     plots_site_models,
-    plot_site_models(model_crop, model_data, site_registry, definitions, legend_file),
+    plot_site_models(model_crop, model_data, site_registry, definitions, legend_file, crop_accuracy),
     format = "file"
   ),
   # strata for the field-site selection (R/site_strata.R), one branch per
   # scenario, and their comparisons (R/site_strata_compare.R)
   tar_target(settings_site_strata, pick_settings(definitions, c(
     "years", "site_map_crops", "site_strata_hex_km2", "site_strata_min_points", "site_strata_k",
-    "site_strata_k_range", "site_strata_crop_weight", "site_strata_scenarios"
+    "site_strata_k_range", "site_strata_crop_weight", "site_strata_scenarios",
+    "site_strata_bootstrap", "site_sample_seed"
   ))),
   tar_target(strata_scenarios, site_strata_scenarios(settings_site_strata)),
   tar_target(
@@ -273,7 +276,8 @@ list(
   ),
   tar_target(
     plots_site_strata,
-    plot_all_site_strata(site_strata, strata_scenarios, site_registry, definitions, legend_file, states),
+    plot_all_site_strata(site_strata, strata_scenarios, site_registry, definitions, legend_file,
+                         states, crop_accuracy),
     format = "file"
   ),
   tar_target(

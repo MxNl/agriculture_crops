@@ -141,7 +141,7 @@ plot_site_residuals <- function(site_residuals, definitions, legend_file, states
       legend.title.position = "top"
     )
   n_row <- ceiling(nlevels(fit$label) / 4)
-  save_plot("plots/site_residuals.png", plot, width = 16, height = 2.5 + 5.2 * n_row,
+  save_plot("plots/07_site_maps/site_residuals.png", plot, width = 16, height = 2.5 + 5.2 * n_row,
             dpi = 300, bg = "white")
   logged_plots()
 }

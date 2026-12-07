@@ -296,7 +296,7 @@ plot_top_crops_maps <- function(croptypes_files, pixel_count_files, definitions,
       )
 
     save_plot(
-      str_glue("plots/top{top_n}_crops_germany_{year}.png"),
+      str_glue("plots/01_crop_maps/top{top_n}_crops_germany_{year}.png"),
       plot,
       width = 16, height = 6.5, dpi = 300, bg = "white"
     )
@@ -361,7 +361,7 @@ plot_top_crops_maps <- function(croptypes_files, pixel_count_files, definitions,
 
   save_plot(
     str_glue(
-      "plots/top{top_n}_crops_germany_{str_flatten(grid_years, '-')}_grid.png"
+      "plots/01_crop_maps/top{top_n}_crops_germany_{str_flatten(grid_years, '-')}_grid.png"
     ),
     plot_grid,
     width = 16, height = 1.6 + 3.4 * length(grid_years), dpi = 300, bg = "white"
@@ -371,7 +371,7 @@ plot_top_crops_maps <- function(croptypes_files, pixel_count_files, definitions,
 
   save_plot(
     str_glue(
-      "plots/top{ranking_top_n}_crops_germany_{min(years)}-{max(years)}_ranking.png"
+      "plots/01_crop_maps/top{ranking_top_n}_crops_germany_{min(years)}-{max(years)}_ranking.png"
     ),
     plot_ranking(),
     width = 4 + 1.1 * length(years), height = 8, dpi = 300, bg = "white"

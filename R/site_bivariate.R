@@ -146,7 +146,7 @@ plot_site_bivariate <- function(site_bivariate, variables, definitions, legend_f
       theme = theme_maps()
     )
   n_row <- ceiling(nlevels(facets$label) / 4)
-  save_plot("plots/site_bivariate.png", plot, width = 18, height = 2.5 + 5.2 * n_row,
+  save_plot("plots/07_site_maps/site_bivariate.png", plot, width = 18, height = 2.5 + 5.2 * n_row,
             dpi = 300, bg = "white")
   logged_plots()
 }

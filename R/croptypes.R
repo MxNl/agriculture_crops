@@ -20,6 +20,27 @@ download_croptypes_legend <- function() {
   path_legend
 }
 
+# the class accuracies of the maps (F1 scores per class and year, from
+# samples not used for training); kept once downloaded
+download_croptypes_accuracy <- function() {
+  dir.create(dir_croptypes_raw, showWarnings = FALSE, recursive = TRUE)
+  path <- file.path(dir_croptypes_raw, "ACCURACIES_CropTypes_Germany.txt")
+  if (!file.exists(path)) {
+    download.file(file.path(url_croptypes, "ACCURACIES_CropTypes_Germany.txt"), path, mode = "wb")
+  }
+  path
+}
+
+# the mean F1 score of each class over the years (value, f1)
+read_crop_accuracy <- function(path) {
+  lines <- read_lines(path)
+  header <- str_which(lines, "^class\\t")[1]
+  read_tsv(I(lines[header:length(lines)]), show_col_types = FALSE) |>
+    pivot_longer(-class, values_to = "f1") |>
+    summarise(f1 = mean(f1, na.rm = TRUE), .by = class) |>
+    transmute(value = as.integer(class), f1)
+}
+
 download_croptypes <- function(year) {
   dir.create(dir_croptypes_raw, showWarnings = FALSE, recursive = TRUE)
   name <- str_glue("CROPTYPES_DE_P1Y_{year}_V021")

@@ -123,7 +123,7 @@ plot_site_overview <- function(site_importance, site_profiles, site_regions, var
         legend.position = "bottom"
       )
     save_plot(
-      if (variant == "all") "plots/site_rank_grid.png" else "plots/site_rank_grid_environment.png",
+      if (variant == "all") "plots/06_site_profiles/site_rank_grid.png" else "plots/06_site_profiles/site_rank_grid_environment.png",
       plot_rank, width = 4 + 2 * n_rank, height = 4 + 0.5 * nlevels(crops$crop_label),
       dpi = 300, bg = "white"
     )
@@ -196,7 +196,7 @@ plot_site_overview <- function(site_importance, site_profiles, site_regions, var
       caption = caption_site,
       theme = theme_charts()
     )
-  save_plot("plots/site_niches.png", plot_niches, width = 6 + 0.38 * ncol(m),
+  save_plot("plots/06_site_profiles/site_niches.png", plot_niches, width = 6 + 0.38 * ncol(m),
             height = 8 + 0.42 * nrow(m), dpi = 300, bg = "white")
 
   # 2b. profile shapes: one panel per crop, the shift of each property as a
@@ -263,7 +263,7 @@ plot_site_overview <- function(site_importance, site_profiles, site_regions, var
       axis.text.y = element_text(size = rel(0.75)),
       legend.position = "bottom"
     )
-  save_plot("plots/site_profile_shapes.png", plot_shapes,
+  save_plot("plots/06_site_profiles/site_profile_shapes.png", plot_shapes,
             width = 3 + 0.85 * nlevels(crops$crop_label), height = 4 + 0.22 * nrow(shape_vars),
             dpi = 300, bg = "white")
 
@@ -274,7 +274,7 @@ plot_site_overview <- function(site_importance, site_profiles, site_regions, var
     geom_vline(xintercept = 0, colour = "grey55", linewidth = 0.3),
     geom_col(aes(x = shift, fill = group), orientation = "y", width = 1, alpha = 0.85)
   )
-  save_plot("plots/site_profile_bars.png", plot_bars,
+  save_plot("plots/06_site_profiles/site_profile_bars.png", plot_bars,
             width = 3 + 0.85 * nlevels(crops$crop_label), height = 4 + 0.22 * nrow(shape_vars),
             dpi = 300, bg = "white")
 
@@ -392,7 +392,7 @@ plot_site_overview <- function(site_importance, site_profiles, site_regions, var
         caption = caption_site,
         theme = theme_charts()
       )
-    save_plot(str_glue("plots/site_regions_k{k}.png"), plot_regions, width = 22, height = 16,
+    save_plot(str_glue("plots/07_site_maps/site_regions_k{k}.png"), plot_regions, width = 22, height = 16,
               dpi = 300, bg = "white")
   }
 
@@ -421,7 +421,7 @@ plot_site_overview <- function(site_importance, site_profiles, site_regions, var
       x = "Number of regions k", y = NULL
     ) +
     theme_charts()
-  save_plot("plots/site_regions_k_choice.png", plot_k, width = 10, height = 8, dpi = 300,
+  save_plot("plots/07_site_maps/site_regions_k_choice.png", plot_k, width = 10, height = 8, dpi = 300,
             bg = "white")
 
   logged_plots()

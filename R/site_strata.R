@@ -31,18 +31,53 @@
 #   ratio, share of the crop's area
 # - results/strata/<scenario>/strata_diagnostics.parquet: k, silhouette,
 #   explained variance
+# - results/strata/<scenario>/strata_stability.parquet: per stratum the
+#   mean Jaccard index with its best match in site_strata_bootstrap
+#   reclusterings of resampled hexagons (Hennig 2007: > 0.75 stable,
+#   < 0.5 dissolved)
+# - results/strata/<scenario>/strata_medoids.parquet: per stratum the
+#   typical hexagon (closest to the stratum's mean) and the mean distance
+#   of the stratum's hexagons to its mean (homogeneity)
 
 # the scenarios of definitions.yml as a table (name, extra_crops,
-# equal_weights), one row per branch
+# equal_weights, k, crop_weight, years), one row per branch
 site_strata_scenarios <- function(definitions) {
   map(definitions$site_strata_scenarios, \(sc) tibble(
     name = sc$name,
     extra_crops = list(as.integer(unlist(sc$extra_crops))),
     equal_weights = isTRUE(sc$equal_weights),
-    # the number of strata of the scenario, else site_strata_k
-    k = as.integer(sc$k %||% definitions$site_strata_k)
+    # the number of strata, else site_strata_k
+    k = as.integer(sc$k %||% definitions$site_strata_k),
+    # the weight of the crop mix, else site_strata_crop_weight (0: site only)
+    crop_weight = as.numeric(sc$crop_weight %||% definitions$site_strata_crop_weight),
+    # the first and last year of the crop mix, else all years
+    years = list(as.integer(unlist(sc$years %||% range(definitions$years))))
   )) |>
     list_rbind()
+}
+
+# stability of the strata (after Hennig 2007, clusterboot): the hexagons
+# resampled n_boot times (with replacement; each drawn hexagon once),
+# reclustered, and per stratum the Jaccard index of its hexagons with the
+# most similar new cluster, averaged
+strata_stability <- function(x, stratum, k, n_boot, seed) {
+  set.seed(seed)
+  boot <- map(seq_len(n_boot), \(b) {
+    drawn <- sort(unique(sample(nrow(x), nrow(x), replace = TRUE)))
+    new <- cutree(hclust(dist(x[drawn, ]), method = "ward.D2"), k)
+    old <- stratum[drawn]
+    map_dbl(seq_len(k), \(s) {
+      a <- old == s
+      if (!any(a)) return(NA_real_)
+      max(map_dbl(seq_len(k), \(c) {
+        b <- new == c
+        sum(a & b) / sum(a | b)
+      }))
+    })
+  }) |>
+    do.call(what = rbind)
+  tibble(stratum = seq_len(k), jaccard = colMeans(boot, na.rm = TRUE),
+         dissolved = colMeans(boot < 0.5, na.rm = TRUE))
 }
 
 # mean silhouette width of a clustering from a distance matrix
@@ -63,6 +98,10 @@ compute_site_strata <- function(site_table, model_data, model_files, scenario, d
                                 legend_file, states) {
   use_context(definitions, legend_file, states)
   table <- arrow::read_parquet(site_table)
+  # the crop mix of the scenario's years only
+  years_scenario <- seq(scenario$years[[1]][1], scenario$years[[1]][2])
+  table <- table |>
+    select(!(starts_with("crop_") & !any_of(str_c("crop_", years_scenario))))
   weights <- site_weights(table)
   arable <- weights$base > 0
   base <- weights$base[arable]
@@ -120,7 +159,7 @@ compute_site_strata <- function(site_table, model_data, model_files, scenario, d
   # shape the strata as much as maize)
   mix <- scale(sqrt(as.matrix(hexagons[str_c("crop_", crops)])), scale = equal)
   block <- \(m) m / sqrt(sum(apply(m, 2, var)))
-  alpha <- definitions$site_strata_crop_weight
+  alpha <- scenario$crop_weight
   x <- cbind(sqrt(1 - alpha) * block(site), sqrt(alpha) * block(mix))
 
   tree <- hclust(dist(x), method = "ward.D2")
@@ -140,6 +179,19 @@ compute_site_strata <- function(site_table, model_data, model_files, scenario, d
   sizes <- tapply(hexagons$base, cl, sum)
   hexagons$stratum <- as.integer(rank(-sizes, ties.method = "first")[cl])
 
+  stability <- strata_stability(x, hexagons$stratum, scenario$k, definitions$site_strata_bootstrap,
+                                definitions$site_sample_seed)
+  # typical hexagon: the closest to the stratum's mean in the feature space;
+  # homogeneity: the mean distance of the stratum's hexagons to its mean
+  medoids <- map(seq_len(scenario$k), \(s) {
+    i <- which(hexagons$stratum == s)
+    centre <- colMeans(x[i, , drop = FALSE])
+    distance <- sqrt(rowSums(sweep(x[i, , drop = FALSE], 2, centre)^2))
+    tibble(stratum = s, hex = hexagons$hex[i][which.min(distance)],
+           spread = mean(distance))
+  }) |>
+    list_rbind()
+
   profiles <- hexagons |>
     pivot_longer(all_of(importance$variable), names_to = "variable", values_to = "score") |>
     summarise(score = weighted.mean(score, base), .by = c(stratum, variable)) |>
@@ -158,48 +210,59 @@ compute_site_strata <- function(site_table, model_data, model_files, scenario, d
 
   dir_out <- file.path("results/strata", scenario$name)
   dir.create(dir_out, showWarnings = FALSE, recursive = TRUE)
-  paths <- file.path(dir_out, str_c("strata_", c("hexagons", "profiles", "crops", "diagnostics"),
+  paths <- file.path(dir_out, str_c("strata_", c("hexagons", "profiles", "crops", "diagnostics",
+                                                 "stability", "medoids"),
                                     ".parquet"))
   arrow::write_parquet(hexagons |> select(hex, stratum, points, base), paths[1])
   arrow::write_parquet(profiles, paths[2])
   arrow::write_parquet(strata_crops, paths[3])
   arrow::write_parquet(diagnostics, paths[4])
+  arrow::write_parquet(stability, paths[5])
+  arrow::write_parquet(medoids, paths[6])
   paths
 }
 
 # all scenarios, with the colours of scenario_colours() (target
 # plots_site_strata)
 plot_all_site_strata <- function(site_strata, scenarios, variables, definitions, legend_file,
-                                 states) {
+                                 states, accuracy) {
   palette <- scenario_colours(site_strata, scenarios)
   map(seq_len(nrow(scenarios)), \(i) {
     paths <- site_strata[str_detect(site_strata, str_c("/", scenarios$name[i], "/"))]
-    plot_site_strata(paths, scenarios[i, ], palette, variables, definitions, legend_file, states)
+    plot_site_strata(paths, scenarios[i, ], palette, variables, definitions, legend_file, states,
+                     accuracy)
   }) |>
     unlist()
 }
 
 plot_site_strata <- function(site_strata, scenario, palette, variables, definitions, legend_file,
-                             states) {
+                             states, accuracy) {
   use_context(definitions, legend_file, states)
   start_plot_log()
   extra <- legend$class[match(scenario$extra_crops[[1]], legend$value)]
   crop_text <- str_c(
     "the ", definitions$site_map_crops, " largest crops",
     if (length(extra) > 0) str_c(" plus ", str_flatten_comma(str_to_lower(extra), " and ")),
-    if (scenario$equal_weights) ", every crop equally" else ", weighted by area"
+    if (scenario$equal_weights) ", every crop equally" else ", weighted by area",
+    ", ", str_flatten(scenario$years[[1]], "\u2013")
   )
+  f1 <- read_crop_accuracy(accuracy)
   hexagons <- arrow::read_parquet(site_strata[1])
   profiles <- arrow::read_parquet(site_strata[2]) |>
     left_join(variables |> select(variable = name, short, group), by = "variable")
   strata_crops <- arrow::read_parquet(site_strata[3])
   diagnostics <- arrow::read_parquet(site_strata[4])
+  stability <- arrow::read_parquet(site_strata[5])
+  medoids <- arrow::read_parquet(site_strata[6])
   k <- max(hexagons$stratum)
   colours <- palette |> filter(scenario == !!scenario$name) |> arrange(stratum) |> pull(colour)
   crops <- strata_crops |>
     summarise(area = sum(area), .by = value) |>
     left_join(legend |> select(value, class, colour), by = "value") |>
-    arrange(desc(area))
+    left_join(f1, by = "value") |>
+    arrange(desc(area)) |>
+    # the accuracy of the crop map (F1 score of DLR, mean of the years)
+    mutate(class = str_c(class, " (F1 ", scales::label_number(accuracy = 0.01)(f1), ")"))
   caption_strata <- str_c(
     "Data: DLR CropTypes v2.1 (Asam et al. 2022; Gessner et al. 2025), BGR, SoilGrids 2.0 ",
     "(ISRIC), DWD, Hengl & Parente (2021), KIT. Borders: Natural Earth."
@@ -221,10 +284,12 @@ plot_site_strata <- function(site_strata, scenario, palette, variables, definiti
     mutate(share = base / sum(base)) |>
     left_join(names_site, by = "stratum") |>
     left_join(names_crop, by = "stratum") |>
+    left_join(stability, by = "stratum") |>
     arrange(stratum) |>
     mutate(
       label = str_c(stratum, ": ", site, " \u00B7 ", crop, " (",
-                    scales::label_percent(accuracy = 1)(share), ")"),
+                    scales::label_percent(accuracy = 1)(share), "; stability ",
+                    scales::label_number(accuracy = 0.01)(jaccard), ")"),
       axis = str_c("{", colours[stratum], " \u25A0} ", stratum)
     )
 
@@ -235,6 +300,11 @@ plot_site_strata <- function(site_strata, scenario, palette, variables, definiti
     ggplot() +
     geom_sf(aes(fill = factor(stratum)), colour = NA) +
     geom_sf(data = states, fill = NA, colour = "grey30", linewidth = 0.15) +
+    # the typical hexagon of each stratum, with its number
+    geom_sf(data = hex_sf |> filter(hex %in% medoids$hex), fill = NA, colour = "black",
+            linewidth = 0.6) +
+    geom_sf_text(aes(label = stratum), data = hex_sf |> filter(hex %in% medoids$hex),
+                 size = 2.6, fontface = "bold", nudge_y = 9000) +
     scale_fill_manual(values = colours, labels = strata$label, name = NULL) +
     coord_sf(datum = NA) +
     guides(fill = guide_legend(ncol = 1)) +
@@ -285,14 +355,16 @@ plot_site_strata <- function(site_strata, scenario, palette, variables, definiti
         "Hexagons of {definitions$site_strata_hex_km2} km\u00B2 grouped into {k} strata (Ward ",
         "clustering) by their site properties (one per group of correlated ones, weighted by ",
         "their importance for the crops in the models) and their crop mix ({crop_text}; ",
-        "{scales::label_percent()(definitions$site_strata_crop_weight)} of the weight). ",
+        "{scales::label_percent()(scenario$crop_weight)} of the weight). ",
         "Strata need not be connected. Legend: the two most distinctive site properties, the ",
-        "most over-represented crop, the share of the arable land."
+        "most over-represented crop, the share of the arable land, the stability (mean Jaccard ",
+        "index in {definitions$site_strata_bootstrap} bootstrap reclusterings; > 0.75 stable, ",
+        "< 0.5 not). Outlined: the typical hexagon of each stratum (closest to its mean)."
       ),
       caption = caption_strata,
       theme = theme_charts()
     )
-  save_plot(str_glue("plots/site_strata_{scenario$name}.png"), plot_strata, width = 22, height = 15, dpi = 300,
+  save_plot(str_glue("plots/09_strata/site_strata_{scenario$name}.png"), plot_strata, width = 22, height = 15, dpi = 300,
             bg = "white")
 
   # 2. how many strata: diagnostics and coverage of the top crops
@@ -323,16 +395,28 @@ plot_site_strata <- function(site_strata, scenario, palette, variables, definiti
     labs(x = "Number of strata (largest first)", y = NULL,
          title = "Share of the top crops' area covered") +
     theme_charts()
-  plot_choice <- (plot_k | plot_coverage) +
+  plot_stability <- stability |>
+    ggplot(aes(jaccard, factor(stratum, levels = rev(seq_len(k))))) +
+    annotate("rect", xmin = 0.75, xmax = 1, ymin = -Inf, ymax = Inf, fill = "grey92") +
+    geom_vline(xintercept = 0.5, linetype = "dashed", colour = "grey50") +
+    geom_col(aes(fill = factor(stratum)), width = 0.7, show.legend = FALSE) +
+    scale_fill_manual(values = colours) +
+    scale_x_continuous(limits = c(0, 1), expand = expansion(0)) +
+    labs(x = "Mean Jaccard index (grey: stable, dashed: dissolved below)", y = "Stratum",
+         title = "Stability of each stratum") +
+    theme_charts()
+  plot_choice <- (plot_k | plot_coverage | plot_stability) +
     plot_annotation(
       title = str_glue("How many strata? ({scenario$name})"),
       subtitle = str_glue(
-        "Left: Ward clustering with k strata; the chosen k ({k}) is marked. Right: the ",
-        "share of the area of the top crops in the largest strata; dashed: 80%."
+        "Left: Ward clustering with k strata; the chosen k ({k}) is marked. Middle: the ",
+        "share of the area of the top crops in the largest strata; dashed: 80%. Right: how ",
+        "often each stratum reappears when the hexagons are resampled ",
+        "({definitions$site_strata_bootstrap} times; Hennig 2007)."
       ),
       theme = theme_charts()
     )
-  save_plot(str_glue("plots/site_strata_k_{scenario$name}.png"), plot_choice, width = 16, height = 8, dpi = 300,
+  save_plot(str_glue("plots/09_strata/site_strata_k_{scenario$name}.png"), plot_choice, width = 22, height = 8, dpi = 300,
             bg = "white")
 
   logged_plots()

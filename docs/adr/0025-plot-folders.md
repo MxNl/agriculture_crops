@@ -1,0 +1,36 @@
+# 25. Plot folders by topic and method
+
+- Status: accepted
+- Date: 2026-12-07
+- Code: all `R/plot_*.R` and `R/site_*.R`, `save_plot()` in `R/functions.R`
+
+## Context
+
+With the site analyses, models and strata the project writes many figures.
+All in one folder `plots/`, related figures were hard to find, and the order
+of the analysis was not visible.
+
+## Decision
+
+The figures go to numbered subfolders of `plots/` in the order of the
+analysis, from the crops to the strata:
+
+| Folder | Content |
+|---|---|
+| `01_crop_maps` | maps of the top crops |
+| `02_crop_change` | change between the periods |
+| `03_specialty_regions` | specialty crop regions |
+| `04_field_sizes` | field sizes |
+| `05_site_data` | the site layers |
+| `06_site_profiles` | site profiles of the crops, rank grid, niches, shapes |
+| `07_site_maps` | site regions, residuals, bivariate maps |
+| `08_site_models` | GAM and random-forest models |
+| `09_strata` | strata, their choice of k, comparisons |
+
+`save_plot()` creates the folders. The file names stay as they were.
+
+## Consequences
+
+- Figures of an earlier run in the flat `plots/` folder are no longer
+  targets; they can be removed (`tar_prune()` does not delete them).
+- A new topic gets the next number.

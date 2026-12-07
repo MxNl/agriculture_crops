@@ -129,7 +129,7 @@ plot_site_layers <- function(previews, definitions, states, plants, biogas, live
       theme = theme_maps()
     )
   n_row <- ceiling(length(panels) / n_col)
-  save_plot("plots/site_layers_check.png", plot, width = 3.2 * n_col,
+  save_plot("plots/05_site_data/site_layers_check.png", plot, width = 3.2 * n_col,
             height = 3.9 * n_row + 1.2, dpi = 150, bg = "white")
   logged_plots()
 }

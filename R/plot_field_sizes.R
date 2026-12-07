@@ -268,7 +268,7 @@ plot_field_sizes <- function(field_tables, field_edition_tables, field_crops,
   )
 
   save_plot(
-    "plots/field_size_map.png",
+    "plots/04_field_sizes/field_size_map.png",
     plot_size,
     width = 9, height = 11.5, dpi = 300, bg = "white"
   )
@@ -302,7 +302,7 @@ plot_field_sizes <- function(field_tables, field_edition_tables, field_crops,
     theme(strip.text = element_text(face = "bold", size = rel(1.1), margin = margin(b = 6)))
 
   save_plot(
-    "plots/field_size_map_land_use.png",
+    "plots/04_field_sizes/field_size_map_land_use.png",
     plot_land_use,
     width = 16, height = 11.5, dpi = 300, bg = "white"
   )
@@ -404,7 +404,7 @@ plot_field_sizes <- function(field_tables, field_edition_tables, field_crops,
     theme_legend_bottom()
 
   save_plot(
-    "plots/field_size_vs_median_map.png",
+    "plots/04_field_sizes/field_size_vs_median_map.png",
     plot_ratio,
     width = 17, height = 12.3, dpi = 300, bg = "white"
   )
@@ -511,7 +511,7 @@ plot_field_sizes <- function(field_tables, field_edition_tables, field_crops,
     )
 
   save_plot(
-    "plots/field_size_area_share.png",
+    "plots/04_field_sizes/field_size_area_share.png",
     plot_share,
     width = 15, height = 8, dpi = 300, bg = "white"
   )
@@ -641,7 +641,7 @@ plot_field_sizes <- function(field_tables, field_edition_tables, field_crops,
     theme_legend_bottom()
 
   save_plot(
-    "plots/field_size_zoom.png",
+    "plots/04_field_sizes/field_size_zoom.png",
     plot_zoom,
     width = 12, height = 13, dpi = 300, bg = "white"
   )
@@ -750,7 +750,7 @@ plot_field_sizes <- function(field_tables, field_edition_tables, field_crops,
     theme_legend_bottom()
 
   save_plot(
-    "plots/field_size_by_crop.png",
+    "plots/04_field_sizes/field_size_by_crop.png",
     plot_crop,
     width = 12, height = 9, dpi = 300, bg = "white"
   )
@@ -833,7 +833,7 @@ plot_field_sizes <- function(field_tables, field_edition_tables, field_crops,
     )
 
   save_plot(
-    "plots/field_size_by_crop_ridges.png",
+    "plots/04_field_sizes/field_size_by_crop_ridges.png",
     plot_crop_ridges,
     width = 12, height = 10, dpi = 300, bg = "white"
   )
@@ -972,7 +972,7 @@ plot_field_sizes <- function(field_tables, field_edition_tables, field_crops,
     )
 
   save_plot(
-    "plots/field_size_crop_mix.png",
+    "plots/04_field_sizes/field_size_crop_mix.png",
     plot_crop_mix,
     width = 13, height = 9, dpi = 300, bg = "white"
   )
@@ -1051,7 +1051,7 @@ plot_field_sizes <- function(field_tables, field_edition_tables, field_crops,
     theme_legend_bottom()
 
   save_plot(
-    "plots/field_size_edges_map.png",
+    "plots/04_field_sizes/field_size_edges_map.png",
     plot_edges,
     width = 17, height = 12.3, dpi = 300, bg = "white"
   )
@@ -1178,7 +1178,7 @@ plot_field_sizes <- function(field_tables, field_edition_tables, field_crops,
   )
 
   save_plot(
-    "plots/field_size_crop_diversity_map.png",
+    "plots/04_field_sizes/field_size_crop_diversity_map.png",
     plot_bivariate(
       effective_crops(dlr_year),
       title = "Large fields, few crops?",
@@ -1194,7 +1194,7 @@ plot_field_sizes <- function(field_tables, field_edition_tables, field_crops,
   # area with one dominant crop in dlr_year may grow other crops in other years
   years_text <- str_glue("{min(years)}\u2013{max(years)}")
   save_plot(
-    str_glue("plots/field_size_crop_diversity_{min(years)}-{max(years)}_map.png"),
+    str_glue("plots/04_field_sizes/field_size_crop_diversity_{min(years)}-{max(years)}_map.png"),
     plot_bivariate(
       effective_crops(years),
       title = "Large fields, few crops over the years?",
@@ -1343,7 +1343,7 @@ plot_field_sizes <- function(field_tables, field_edition_tables, field_crops,
     )
 
   save_plot(
-    "plots/field_size_time_series.png",
+    "plots/04_field_sizes/field_size_time_series.png",
     plot_time,
     width = 15, height = 10, dpi = 300, bg = "white"
   )

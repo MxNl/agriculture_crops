@@ -139,7 +139,7 @@ plot_site_profiles <- function(site_profiles, variables, category_labels, defini
       legend.key.width = unit(2.5, "cm"),
       legend.title.position = "top"
     )
-  save_plot("plots/site_profiles_shift.png", plot_shift,
+  save_plot("plots/06_site_profiles/site_profiles_shift.png", plot_shift,
             width = 5 + 0.42 * nrow(variable_info), height = 12, dpi = 300, bg = "white")
 
   # 2. selection ratios per decile, one plot per group -------------------------------
@@ -190,7 +190,7 @@ plot_site_profiles <- function(site_profiles, variables, category_labels, defini
         legend.title.position = "top"
       )
     save_plot(
-      str_glue("plots/site_profiles_deciles_{str_flatten(groups_g, '_')}.png"), plot_deciles,
+      str_glue("plots/06_site_profiles/site_profiles_deciles_{str_flatten(groups_g, '_')}.png"), plot_deciles,
       width = 4 + 2.6 * n_col, height = 3 + 7 * n_row, dpi = 300, bg = "white"
     )
   }
@@ -248,7 +248,7 @@ plot_site_profiles <- function(site_profiles, variables, category_labels, defini
       legend.key.width = unit(2.5, "cm"),
       legend.title.position = "top"
     )
-  save_plot("plots/site_profiles_categories.png", plot_classes, width = 18,
+  save_plot("plots/06_site_profiles/site_profiles_categories.png", plot_classes, width = 18,
             height = 5 + 0.3 * n_classes, dpi = 300, bg = "white")
 
   logged_plots()
