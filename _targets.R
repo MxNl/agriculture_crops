@@ -234,7 +234,7 @@ list(
   ),
   # models of the crop locations (R/site_models.R): one branch per crop
   tar_target(settings_site_models, pick_settings(definitions, c(
-    "years", "site_sample_seed", "site_map_crops", "site_model_n", "site_model_block_km",
+    "years", "site_sample_seed", "site_map_crops", "site_crops_extra", "site_model_n", "site_model_block_km",
     "site_model_folds", "site_model_threads", "site_model_redundancy_r"
   ))),
   tar_target(
@@ -254,19 +254,36 @@ list(
     plot_site_models(model_crop, model_data, site_registry, definitions, legend_file),
     format = "file"
   ),
-  # strata for the field-site selection (R/site_strata.R)
+  # strata for the field-site selection (R/site_strata.R), one branch per
+  # scenario, and their comparisons (R/site_strata_compare.R)
   tar_target(settings_site_strata, pick_settings(definitions, c(
-    "years", "site_strata_hex_km2", "site_strata_min_points", "site_strata_k",
-    "site_strata_k_range", "site_strata_crop_weight"
+    "years", "site_map_crops", "site_strata_hex_km2", "site_strata_min_points", "site_strata_k",
+    "site_strata_k_range", "site_strata_crop_weight", "site_strata_scenarios"
   ))),
+  tar_target(strata_scenarios, site_strata_scenarios(settings_site_strata)),
   tar_target(
     site_strata,
-    compute_site_strata(site_table, model_data, model_crop, settings_site_strata, legend_file, states),
+    compute_site_strata(site_table, model_data, model_crop, strata_scenarios, settings_site_strata,
+                        legend_file, states),
+    pattern = map(strata_scenarios),
     format = "file"
   ),
   tar_target(
     plots_site_strata,
-    plot_site_strata(site_strata, site_registry, definitions, legend_file, states),
+    plot_site_strata(site_strata, strata_scenarios, site_registry, definitions, legend_file, states),
+    pattern = map(site_strata, strata_scenarios),
+    format = "file"
+  ),
+  tar_target(
+    plots_strata_scenarios,
+    compare_strata_scenarios(site_strata, strata_scenarios, definitions, states),
+    format = "file"
+  ),
+  tar_target(settings_bkr, pick_settings(definitions, c("fileshare_root", "bkr_path"))),
+  tar_target(bkr, bkr_file(settings_bkr), format = "file"),
+  tar_target(
+    plots_strata_bkr,
+    compare_strata_bkr(site_strata, strata_scenarios, bkr, definitions, states),
     format = "file"
   ),
   # crop shares compared with what the sites suggest (R/site_residuals.R)

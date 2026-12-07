@@ -1,26 +1,47 @@
 # Strata of the arable land for the selection of field sites: hexagons with
-# a similar site and a similar crop mix (targets site_strata, plots in
-# plots_site_strata).
+# a similar site and a similar crop mix (targets site_strata, one branch per
+# scenario of site_strata_scenarios; plots in plots_site_strata).
+#
+# Scenarios: the crops (the site_map_crops largest plus extra_crops, e.g.
+# potatoes and vegetables for their high pesticide pressure) and their
+# weighting: by area (equal_weights: false; the large crops dominate) or
+# every crop equally (true).
 #
 # - units: hexagons of site_strata_hex_km2 with >= site_strata_min_points
 #   arable sample points
 # - site: per hexagon the mean of each model predictor (R/site_models.R: one
 #   environmental property per group of correlated ones) as normal scores of
 #   its ranks; each predictor weighted by its importance in the models of
-#   the top crops (mean share of the GAM's |SHAP|, weighted by crop area)
-# - crop mix: the shares of the top crops (years with the crop / arable
-#   years), square-root transformed (Hellinger), equally weighted
+#   the crops (mean share of the GAM's |SHAP|, weighted by crop area or
+#   every crop equally)
+# - crop mix: the shares of the crops (years with the crop / arable years),
+#   square-root transformed (Hellinger); with equal weights also
+#   standardised, so every crop counts equally
 # - both blocks scaled to the same total variance, then weighted by
 #   1 - site_strata_crop_weight and site_strata_crop_weight
 # - Ward clustering (nested: neighbouring strata in the tree can be merged);
 #   site_strata_k strata, with the silhouette and the explained variance of
 #   site_strata_k_range as a diagnostic
 #
-# - results/strata/strata_hexagons.parquet: hexagon, stratum, arable weight
-# - results/strata/strata_profiles.parquet: stratum x predictor, mean score
-# - results/strata/strata_crops.parquet: stratum x crop, share, ratio, share
-#   of the crop's area
-# - results/strata/strata_diagnostics.parquet: k, silhouette, explained
+# - results/strata/<scenario>/strata_hexagons.parquet: hexagon, stratum,
+#   arable weight
+# - results/strata/<scenario>/strata_profiles.parquet: stratum x predictor,
+#   mean score
+# - results/strata/<scenario>/strata_crops.parquet: stratum x crop, share,
+#   ratio, share of the crop's area
+# - results/strata/<scenario>/strata_diagnostics.parquet: k, silhouette,
+#   explained variance
+
+# the scenarios of definitions.yml as a table (name, extra_crops,
+# equal_weights), one row per branch
+site_strata_scenarios <- function(definitions) {
+  map(definitions$site_strata_scenarios, \(sc) tibble(
+    name = sc$name,
+    extra_crops = list(as.integer(unlist(sc$extra_crops))),
+    equal_weights = isTRUE(sc$equal_weights)
+  )) |>
+    list_rbind()
+}
 
 # mean silhouette width of a clustering from a distance matrix
 mean_silhouette <- function(d, cl) {
@@ -36,25 +57,34 @@ mean_silhouette <- function(d, cl) {
   mean(s)
 }
 
-compute_site_strata <- function(site_table, model_data, model_files, definitions, legend_file,
-                                states) {
+compute_site_strata <- function(site_table, model_data, model_files, scenario, definitions,
+                                legend_file, states) {
   use_context(definitions, legend_file, states)
   table <- arrow::read_parquet(site_table)
   weights <- site_weights(table)
   arable <- weights$base > 0
   base <- weights$base[arable]
 
+  # the crops of the scenario: the largest plus its extra crops
+  crop_area <- map_dbl(weights$crops, sum)
+  largest <- as.integer(names(sort(crop_area, decreasing = TRUE)))[seq_len(min(
+    definitions$site_map_crops, length(crop_area)
+  ))]
+  crops <- union(largest, scenario$extra_crops[[1]])
+  equal <- scenario$equal_weights
+
   # predictors and their weights: the mean share of |SHAP| of each predictor
-  # in the models of the top crops, weighted by crop area
+  # in the models of the crops, weighted by crop area, or every crop equally
   predictors <- unique(arrow::read_parquet(model_data[2])$representative)
   models <- map(model_files, readRDS)
+  models <- models[map_int(models, \(m) m$performance$value) %in% crops]
   crops <- map_int(models, \(m) m$performance$value)
-  crop_area <- map_dbl(as.character(crops), \(v) sum(weights$crops[[v]]))
+  area <- crop_area[as.character(crops)]
   importance <- map(models, "importance") |>
     list_rbind() |>
     mutate(share = shap / sum(shap, na.rm = TRUE), .by = value) |>
     filter(variable %in% predictors) |>
-    left_join(tibble(value = crops, area = crop_area), by = "value") |>
+    left_join(tibble(value = crops, area = if (equal) 1 else area), by = "value") |>
     summarise(weight = weighted.mean(share, area, na.rm = TRUE), .by = variable)
 
   # site scores of the arable points
@@ -83,8 +113,10 @@ compute_site_strata <- function(site_table, model_data, model_files, definitions
   # feature matrix: both blocks scaled to the same total variance
   site <- scale(as.matrix(hexagons[importance$variable])) %*%
     diag(sqrt(importance$weight / sum(importance$weight)), nrow(importance))
-  mix <- sqrt(as.matrix(hexagons[str_c("crop_", crops)]))
-  mix <- scale(mix, scale = FALSE)
+  # square-root shares: centred (the large crops vary most and dominate), or
+  # standardised (every crop counts equally, so e.g. potatoes and vegetables
+  # shape the strata as much as maize)
+  mix <- scale(sqrt(as.matrix(hexagons[str_c("crop_", crops)])), scale = equal)
   block <- \(m) m / sqrt(sum(apply(m, 2, var)))
   alpha <- definitions$site_strata_crop_weight
   x <- cbind(sqrt(1 - alpha) * block(site), sqrt(alpha) * block(mix))
@@ -122,9 +154,10 @@ compute_site_strata <- function(site_table, model_data, model_files, definitions
       .by = value
     )
 
-  dir.create("results/strata", showWarnings = FALSE, recursive = TRUE)
-  paths <- str_c("results/strata/strata_", c("hexagons", "profiles", "crops", "diagnostics"),
-                 ".parquet")
+  dir_out <- file.path("results/strata", scenario$name)
+  dir.create(dir_out, showWarnings = FALSE, recursive = TRUE)
+  paths <- file.path(dir_out, str_c("strata_", c("hexagons", "profiles", "crops", "diagnostics"),
+                                    ".parquet"))
   arrow::write_parquet(hexagons |> select(hex, stratum, points, base), paths[1])
   arrow::write_parquet(profiles, paths[2])
   arrow::write_parquet(strata_crops, paths[3])
@@ -132,19 +165,23 @@ compute_site_strata <- function(site_table, model_data, model_files, definitions
   paths
 }
 
-plot_site_strata <- function(site_strata, variables, definitions, legend_file, states) {
+plot_site_strata <- function(site_strata, scenario, variables, definitions, legend_file,
+                             states) {
   use_context(definitions, legend_file, states)
   start_plot_log()
+  extra <- legend$class[match(scenario$extra_crops[[1]], legend$value)]
+  crop_text <- str_c(
+    "the ", definitions$site_map_crops, " largest crops",
+    if (length(extra) > 0) str_c(" plus ", str_flatten_comma(str_to_lower(extra), " and ")),
+    if (scenario$equal_weights) ", every crop equally" else ", weighted by area"
+  )
   hexagons <- arrow::read_parquet(site_strata[1])
   profiles <- arrow::read_parquet(site_strata[2]) |>
     left_join(variables |> select(variable = name, short, group), by = "variable")
   strata_crops <- arrow::read_parquet(site_strata[3])
   diagnostics <- arrow::read_parquet(site_strata[4])
   k <- max(hexagons$stratum)
-  # Tableau 10 (extended to 12): clearly distinct colours
-  tableau <- c("#4E79A7", "#F28E2B", "#E15759", "#76B7B2", "#59A14F", "#EDC948", "#B07AA1",
-               "#FF9DA7", "#9C755F", "#BAB0AC", "#2F4B7C", "#8CD17D")
-  colours <- if (k <= 12) tableau[seq_len(k)] else scico::scico(k, palette = "batlow", categorical = TRUE)
+  colours <- strata_colours(k)
   crops <- strata_crops |>
     summarise(area = sum(area), .by = value) |>
     left_join(legend |> select(value, class, colour), by = "value") |>
@@ -229,19 +266,19 @@ plot_site_strata <- function(site_strata, variables, definitions, legend_file, s
   plot_strata <- (plot_map | (plot_site / plot_crops + plot_layout(heights = c(1.4, 1)))) +
     plot_layout(widths = c(1.1, 1)) +
     plot_annotation(
-      title = "Strata of the arable land: similar site and crop mix",
+      title = str_glue("Strata of the arable land: similar site and crop mix ({scenario$name})"),
       subtitle = str_glue(
         "Hexagons of {definitions$site_strata_hex_km2} km\u00B2 grouped into {k} strata (Ward ",
         "clustering) by their site properties (one per group of correlated ones, weighted by ",
-        "their importance for the crops in the models) and their mix of the top crops ",
-        "({scales::label_percent()(definitions$site_strata_crop_weight)} of the weight). ",
+        "their importance for the crops in the models) and their crop mix ({crop_text}; ",
+        "{scales::label_percent()(definitions$site_strata_crop_weight)} of the weight). ",
         "Strata need not be connected. Legend: the two most distinctive site properties, the ",
         "most over-represented crop, the share of the arable land."
       ),
       caption = caption_strata,
       theme = theme_charts()
     )
-  save_plot("plots/site_strata.png", plot_strata, width = 22, height = 15, dpi = 300,
+  save_plot(str_glue("plots/site_strata_{scenario$name}.png"), plot_strata, width = 22, height = 15, dpi = 300,
             bg = "white")
 
   # 2. how many strata: diagnostics and coverage of the top crops
@@ -274,14 +311,14 @@ plot_site_strata <- function(site_strata, variables, definitions, legend_file, s
     theme_charts()
   plot_choice <- (plot_k | plot_coverage) +
     plot_annotation(
-      title = "How many strata?",
+      title = str_glue("How many strata? ({scenario$name})"),
       subtitle = str_glue(
         "Left: Ward clustering with k strata; the chosen k ({k}) is marked. Right: the ",
         "share of the area of the top crops in the largest strata; dashed: 80%."
       ),
       theme = theme_charts()
     )
-  save_plot("plots/site_strata_k.png", plot_choice, width = 16, height = 8, dpi = 300,
+  save_plot(str_glue("plots/site_strata_k_{scenario$name}.png"), plot_choice, width = 16, height = 8, dpi = 300,
             bg = "white")
 
   logged_plots()

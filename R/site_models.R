@@ -78,6 +78,9 @@ prepare_model_data <- function(site_table, site_importance, variables, definitio
   crops <- names(sort(crop_area, decreasing = TRUE))[seq_len(min(
     definitions$site_map_crops, length(crop_area)
   ))]
+  # plus crops chosen for their high pesticide pressure (site_crops_extra,
+  # e.g. potatoes and vegetables)
+  crops <- union(crops, intersect(as.character(definitions$site_crops_extra), names(crop_area)))
   for (v in crops) data[[str_c("crop_", v)]] <- weights$crops[[v]][rows]
 
   # spatial blocks for the cross-validation
@@ -144,7 +147,17 @@ fit_gam <- function(data, crop_col, numeric, categorical, threads) {
   formula <- as.formula(str_c(
     "cbind(", crop_col, ", arable_years - ", crop_col, ") ~ ", str_flatten(terms, " + ")
   ))
-  mgcv::bam(formula, data = data, family = binomial(), discrete = TRUE, nthreads = threads)
+  # "fitted probabilities numerically 0 or 1": shares of practically 0 at
+  # some points (e.g. sugar beet in the uplands); harmless for a penalised
+  # GAM, so muffled
+  withCallingHandlers(
+    mgcv::bam(formula, data = data, family = binomial(), discrete = TRUE, nthreads = threads),
+    warning = \(w) {
+      if (str_detect(conditionMessage(w), "fitted probabilities numerically 0 or 1")) {
+        invokeRestart("muffleWarning")
+      }
+    }
+  )
 }
 
 fit_forest <- function(data, crop_col, predictors, threads, importance = "none") {

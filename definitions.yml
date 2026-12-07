@@ -186,6 +186,10 @@ site_model_threads: 4
 # properties correlated more strongly than this (|Spearman r|) enter the
 # models as one (stricter than site_redundancy_r of the descriptive overview)
 site_model_redundancy_r: 0.6
+# crops modelled beside the site_map_crops largest, for the strata scenarios
+# that include them: crops with a high pesticide pressure (DLR class codes:
+# 50 potatoes, 120 vegetables/strawberries)
+site_crops_extra: [50, 120]
 # strata for the field-site selection (hexagons with similar site and crop
 # mix): hexagon area (km2), minimum number of arable sample points per
 # hexagon, number of strata and the range shown in the diagnostic, weight of
@@ -195,6 +199,17 @@ site_strata_min_points: 30
 site_strata_k: 10
 site_strata_k_range: [4, 20]
 site_strata_crop_weight: 0.5
+# strata scenarios: the crops beside the site_map_crops largest (extra_crops,
+# from site_crops_extra) and whether every crop counts equally (true) or by
+# its area (false). The first is the base of the comparisons
+site_strata_scenarios:
+  - {name: top_crops, extra_crops: [], equal_weights: false}
+  - {name: with_potatoes_vegetables, extra_crops: [50, 120], equal_weights: true}
+# soil-climate regions of the JKI (Boden-Klima-Raeume, Rossberg et al. 2007)
+# for the comparison with the strata: path relative to fileshare_root, and
+# the field with the region
+bkr_path: soil_climate_regions/germany/time_invariant/shape/jki_bkr/data/bkr.shp
+bkr_field: BKR
 # non-site drivers: radius (km) of the biogas capacity around a point
 driver_radius_km: 10
 

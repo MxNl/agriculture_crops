@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-07
-- Code: `R/site_strata.R`
+- Code: `R/site_strata.R`, `R/site_strata_compare.R`
 
 ## Context
 
@@ -34,6 +34,23 @@ data-driven regions with expert labels).
   importance) and the most over-represented crop, as a starting point for
   expert labels.
 
+- Scenarios (`site_strata_scenarios`), compared with the first:
+  - `top_crops`: the `site_map_crops` (8) largest crops, weighted by area
+    (importance weights by crop area; square-root shares centred, so the
+    large crops dominate the crop mix);
+  - `with_potatoes_vegetables`: plus potatoes and vegetables
+    (`site_crops_extra`, modelled in addition) for their high pesticide
+    pressure, every crop equally (importance and standardised shares), as
+    area weights would leave them about 2 % of the weight.
+- Comparisons (`plots/site_strata_scenarios_<scenario>.png`,
+  `plots/site_strata_bkr_<scenario>.png`): agreement of two partitions of
+  the hexagons as adjusted Rand index and Cramér's V; shape matching as the
+  best-matching class of the other partition per stratum by the Jaccard
+  index of their arable area (overlap / union). Compared with the second
+  scenario and with the soil-climate regions of the JKI (Boden-Klima-Räume,
+  Roßberg et al. 2007; `bkr_path`, `bkr_field`; region of a hexagon: the
+  one its centre lies in).
+
 ## Consequences
 
 - On 200,000 real sample points (v2.0) the silhouette is about 0.15–0.18,
@@ -41,6 +58,10 @@ data-driven regions with expert labels).
   80 % of the top crops' area. The strata match known landscapes (e.g. the
   Brandenburg rye region, the loess Börden with sugar beet, northwest Lower
   Saxony with maize, the Alpine foreland).
+- With potatoes and vegetables (200,000 real points, v2.0): adjusted Rand
+  index 0.51 against the base; new strata for potatoes (sandy lowlands of
+  northern Lower Saxony) and vegetables (Rhine valley, Pfalz, Lower Rhine);
+  the rye, loess and Alpine-foreland strata stay almost unchanged.
 - The strata depend on the predictors, their weights and the crop weight;
   changing `site_strata_crop_weight` shifts them between site regions and
   cropping regions.
