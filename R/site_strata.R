@@ -38,7 +38,9 @@ site_strata_scenarios <- function(definitions) {
   map(definitions$site_strata_scenarios, \(sc) tibble(
     name = sc$name,
     extra_crops = list(as.integer(unlist(sc$extra_crops))),
-    equal_weights = isTRUE(sc$equal_weights)
+    equal_weights = isTRUE(sc$equal_weights),
+    # the number of strata of the scenario, else site_strata_k
+    k = as.integer(sc$k %||% definitions$site_strata_k)
   )) |>
     list_rbind()
 }
@@ -131,10 +133,10 @@ compute_site_strata <- function(site_table, model_data, model_files, scenario, d
     tibble(k = k, silhouette = mean_silhouette(d, cl), explained = 1 - within / total)
   }) |>
     list_rbind() |>
-    mutate(chosen = k == definitions$site_strata_k)
+    mutate(chosen = k == scenario$k)
 
   # strata numbered by arable area (1 = largest)
-  cl <- cutree(tree, definitions$site_strata_k)
+  cl <- cutree(tree, scenario$k)
   sizes <- tapply(hexagons$base, cl, sum)
   hexagons$stratum <- as.integer(rank(-sizes, ties.method = "first")[cl])
 
@@ -165,7 +167,19 @@ compute_site_strata <- function(site_table, model_data, model_files, scenario, d
   paths
 }
 
-plot_site_strata <- function(site_strata, scenario, variables, definitions, legend_file,
+# all scenarios, with the colours of scenario_colours() (target
+# plots_site_strata)
+plot_all_site_strata <- function(site_strata, scenarios, variables, definitions, legend_file,
+                                 states) {
+  palette <- scenario_colours(site_strata, scenarios)
+  map(seq_len(nrow(scenarios)), \(i) {
+    paths <- site_strata[str_detect(site_strata, str_c("/", scenarios$name[i], "/"))]
+    plot_site_strata(paths, scenarios[i, ], palette, variables, definitions, legend_file, states)
+  }) |>
+    unlist()
+}
+
+plot_site_strata <- function(site_strata, scenario, palette, variables, definitions, legend_file,
                              states) {
   use_context(definitions, legend_file, states)
   start_plot_log()
@@ -181,7 +195,7 @@ plot_site_strata <- function(site_strata, scenario, variables, definitions, lege
   strata_crops <- arrow::read_parquet(site_strata[3])
   diagnostics <- arrow::read_parquet(site_strata[4])
   k <- max(hexagons$stratum)
-  colours <- strata_colours(k)
+  colours <- palette |> filter(scenario == !!scenario$name) |> arrange(stratum) |> pull(colour)
   crops <- strata_crops |>
     summarise(area = sum(area), .by = value) |>
     left_join(legend |> select(value, class, colour), by = "value") |>

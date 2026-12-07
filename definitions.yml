@@ -169,7 +169,7 @@ site_rank_n: 8
 # of each k in the range are always shown (plots/site_regions_k.png); where
 # the site properties form a continuum without natural groups, the
 # silhouette only falls with k and k is a choice of resolution
-site_regions_k: 8
+site_regions_k: 10
 site_regions_k_range: [4, 15]
 # residual maps: number of fine site types (k-means) for the expected crop
 # share, hexagon area (km2), number of crops mapped (the largest by area)
@@ -200,11 +200,15 @@ site_strata_k: 10
 site_strata_k_range: [4, 20]
 site_strata_crop_weight: 0.5
 # strata scenarios: the crops beside the site_map_crops largest (extra_crops,
-# from site_crops_extra) and whether every crop counts equally (true) or by
-# its area (false). The first is the base of the comparisons
+# from site_crops_extra), whether every crop counts equally (true) or by
+# its area (false)
+# and the number of strata k (else site_strata_k). The first is the reference
+# of the comparisons and of the colours: a stratum of another scenario gets
+# the colour of the reference stratum it overlaps most
 site_strata_scenarios:
-  - {name: top_crops, extra_crops: [], equal_weights: false}
-  - {name: with_potatoes_vegetables, extra_crops: [50, 120], equal_weights: true}
+  - {name: top_crops_k8, extra_crops: [], equal_weights: false, k: 8}
+  - {name: top_crops_k11, extra_crops: [], equal_weights: false, k: 11}
+  - {name: with_potatoes_vegetables_k11, extra_crops: [50, 120], equal_weights: true, k: 11}
 # soil-climate regions of the JKI (Boden-Klima-Raeume, Rossberg et al. 2007)
 # for the comparison with the strata: whether to compare (false while the
 # map is not on the fileshare; the JKI geoportal answered HTTP 503 in

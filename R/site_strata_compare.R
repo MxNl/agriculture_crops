@@ -8,7 +8,8 @@
 #   scenario) with the largest overlap, as Jaccard index of their arable
 #   area (overlap / union; 1 = same shape)
 #
-# Plots: plots/site_strata_scenarios.png, plots/site_strata_bkr_<scenario>.png
+# Plots: plots/site_strata_scenarios_<a>_vs_<b>.png (every pair of
+# scenarios), plots/site_strata_bkr_<scenario>.png
 
 # Tableau 10 (extended to 12): clearly distinct colours for the strata
 strata_colours <- function(k) {
@@ -42,6 +43,46 @@ best_jaccard <- function(a, b, w) {
          share = (overlap / size_a)[cbind(seq_along(best), best)])
 }
 
+# colours of the strata of all scenarios (scenario, stratum, colour): the
+# first scenario has the standard colours; a stratum of another scenario
+# gets the colour of the stratum of the first it overlaps most (Jaccard
+# index), the further strata matched to the same one (splits) lighter and
+# darker shades of it, strata without a counterpart (Jaccard < 0.15) colours
+# of their own
+scenario_colours <- function(site_strata, scenarios) {
+  hexagons <- strata_hexagons(site_strata, scenarios)
+  base <- hexagons |> filter(scenario == scenarios$name[1])
+  k_base <- max(base$stratum)
+  colours <- strata_colours(max(12, k_base))
+  spare <- colours[-seq_len(k_base)]
+  shade <- \(colour, i) {
+    if (i == 1) return(colour)
+    amount <- 25 * ceiling((i - 1) / 2)
+    if (i %% 2 == 0) scales::col_lighter(colour, amount) else scales::col_darker(colour, amount)
+  }
+  others <- map(scenarios$name[-1], \(name) {
+    d <- hexagons |>
+      filter(scenario == name) |>
+      inner_join(base |> select(hex, base_stratum = stratum), by = "hex")
+    best_jaccard(d$stratum, d$base_stratum, d$base) |>
+      transmute(scenario = name, stratum = as.integer(class), base_stratum = as.integer(match),
+                jaccard) |>
+      arrange(desc(jaccard)) |>
+      mutate(rank = row_number(), .by = base_stratum) |>
+      mutate(new = jaccard < 0.15, spare_i = cumsum(new)) |>
+      mutate(colour = if_else(
+        new,
+        spare[pmin(pmax(spare_i, 1), length(spare))],
+        map2_chr(colours[base_stratum], rank, shade)
+      ))
+  }) |>
+    list_rbind()
+  bind_rows(
+    tibble(scenario = scenarios$name[1], stratum = seq_len(k_base), colour = colours[seq_len(k_base)]),
+    others |> select(scenario, stratum, colour)
+  )
+}
+
 # the hexagons of each scenario (paths of target site_strata)
 strata_hexagons <- function(site_strata, scenarios) {
   map(scenarios$name, \(name) {
@@ -55,10 +96,13 @@ compare_strata_scenarios <- function(site_strata, scenarios, definitions, states
   use_context(definitions, states = states)
   start_plot_log()
   hexagons <- strata_hexagons(site_strata, scenarios)
-  base_name <- scenarios$name[1]
-  base <- hexagons |> filter(scenario == base_name)
+  palette <- scenario_colours(site_strata, scenarios)
+  pairs <- combn(scenarios$name, 2, simplify = FALSE)
 
-  plots <- map(scenarios$name[-1], \(name) {
+  plots <- map(pairs, \(pair) {
+    base_name <- pair[1]
+    name <- pair[2]
+    base <- hexagons |> filter(scenario == base_name)
     other <- hexagons |> filter(scenario == name)
     d <- inner_join(base |> select(hex, base_stratum = stratum, base),
                     other |> select(hex, stratum), by = "hex")
@@ -90,7 +134,8 @@ compare_strata_scenarios <- function(site_strata, scenarios, definitions, states
       ggplot() +
       geom_sf(aes(fill = factor(base_stratum), alpha = changed), colour = NA) +
       geom_sf(data = states, fill = NA, colour = "grey30", linewidth = 0.15) +
-      scale_fill_manual(values = strata_colours(k), name = str_glue("Stratum ({base_name})")) +
+      scale_fill_manual(values = palette |> filter(scenario == base_name) |> arrange(stratum) |>
+                          pull(colour), name = str_glue("Stratum ({base_name})")) +
       scale_alpha_manual(values = c(`FALSE` = 0.15, `TRUE` = 1), guide = "none") +
       coord_sf(datum = NA) +
       labs(title = "Hexagons in another stratum (strong colour)") +
@@ -109,9 +154,9 @@ compare_strata_scenarios <- function(site_strata, scenarios, definitions, states
         theme = theme_charts()
       )
   })
-  walk2(plots, scenarios$name[-1], \(p, name) {
-    save_plot(str_glue("plots/site_strata_scenarios_{name}.png"), p, width = 18, height = 10,
-              dpi = 300, bg = "white")
+  walk2(plots, pairs, \(p, pair) {
+    save_plot(str_glue("plots/site_strata_scenarios_{pair[1]}_vs_{pair[2]}.png"), p, width = 18,
+              height = 10, dpi = 300, bg = "white")
   })
   logged_plots()
 }
@@ -149,8 +194,10 @@ compare_strata_bkr <- function(site_strata, scenarios, bkr, definitions, states)
     distinct(hex, .keep_all = TRUE)
   region_lines <- st_cast(st_boundary(regions), "MULTILINESTRING")
   hexagons <- strata_hexagons(site_strata, scenarios)
+  palette <- scenario_colours(site_strata, scenarios)
 
   stats <- map(scenarios$name, \(name) {
+    colours <- palette |> filter(scenario == name) |> arrange(stratum) |> pull(colour)
     d <- hexagons |>
       filter(scenario == name) |>
       inner_join(hex_region, by = "hex") |>
@@ -167,7 +214,7 @@ compare_strata_bkr <- function(site_strata, scenarios, bkr, definitions, states)
       ggplot() +
       geom_sf(aes(fill = factor(stratum)), colour = NA) +
       geom_sf(data = region_lines, colour = "grey10", linewidth = 0.3) +
-      scale_fill_manual(values = strata_colours(k), name = "Stratum") +
+      scale_fill_manual(values = colours, name = "Stratum") +
       coord_sf(datum = NA) +
       labs(title = "Strata (colours) and soil-climate regions (lines)") +
       theme_maps() +
@@ -177,7 +224,7 @@ compare_strata_bkr <- function(site_strata, scenarios, bkr, definitions, states)
       ggplot(aes(jaccard, fct_rev(factor(label, levels = label[order(stratum)])))) +
       geom_col(aes(fill = factor(stratum)), show.legend = FALSE) +
       geom_text(aes(label = scales::label_percent(accuracy = 1)(share)), hjust = -0.1, size = 3) +
-      scale_fill_manual(values = strata_colours(k)) +
+      scale_fill_manual(values = colours) +
       scale_x_continuous(limits = c(0, 1), expand = expansion(c(0, 0.05))) +
       labs(x = "Jaccard index with the best-matching region (label: share of the stratum in it)",
            y = NULL, title = "Best-matching soil-climate region per stratum") +

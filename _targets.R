@@ -273,8 +273,7 @@ list(
   ),
   tar_target(
     plots_site_strata,
-    plot_site_strata(site_strata, strata_scenarios, site_registry, definitions, legend_file, states),
-    pattern = map(site_strata, strata_scenarios),
+    plot_all_site_strata(site_strata, strata_scenarios, site_registry, definitions, legend_file, states),
     format = "file"
   ),
   tar_target(

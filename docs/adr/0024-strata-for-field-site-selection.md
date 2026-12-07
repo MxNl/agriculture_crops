@@ -42,12 +42,21 @@ data-driven regions with expert labels).
     (`site_crops_extra`, modelled in addition) for their high pesticide
     pressure, every crop equally (importance and standardised shares), as
     area weights would leave them about 2 % of the weight.
-- Comparisons (`plots/site_strata_scenarios_<scenario>.png`,
+- Each scenario has its own number of strata `k`; in December 2026 chosen
+  from the silhouette peaks on the v2.1 data: `top_crops` with 8 and 11,
+  `with_potatoes_vegetables` with 11 (site regions: 10).
+- Colours: the first scenario has the standard colours; a stratum of
+  another scenario gets the colour of the first scenario's stratum it
+  overlaps most (Jaccard index), further strata matched to the same one
+  (splits) lighter and darker shades, strata without a counterpart
+  (Jaccard < 0.15) colours of their own. Similar strata thus look alike
+  across the maps, and the nesting of 8 and 11 strata is visible.
+- Comparisons (`plots/site_strata_scenarios_<a>_vs_<b>.png` for every pair,
   `plots/site_strata_bkr_<scenario>.png`): agreement of two partitions of
   the hexagons as adjusted Rand index and Cramér's V; shape matching as the
   best-matching class of the other partition per stratum by the Jaccard
-  index of their arable area (overlap / union). Compared with the second
-  scenario and with the soil-climate regions of the JKI (Boden-Klima-Räume,
+  index of their arable area (overlap / union). Every pair of scenarios,
+  and each scenario with the soil-climate regions of the JKI (Boden-Klima-Räume,
   Roßberg et al. 2007; `bkr_path`, `bkr_field`; region of a hexagon: the
   one its centre lies in).
 
