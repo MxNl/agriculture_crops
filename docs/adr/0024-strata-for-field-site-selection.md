@@ -89,6 +89,9 @@ data-driven regions with expert labels).
   from the silhouette peaks on the v2.1 data: `top_crops` with 8 and 11,
   `with_potatoes_vegetables` with 11 (site regions: 10); k = 6 and the
   remaining combinations added for a complete scenario matrix.
+- Pesticide load (ADR 26): with the PAPA data, scenario
+  `pesticide_top_crops_k8` adds the load per pesticide group of the
+  hexagons as a third block of the features.
 - Whether the data support a scenario's k is marked, not enforced: a k is
   supported where the mean silhouette is a local peak in k = 4–20 (at least
   that of both neighbours, `silhouette_peaks()`), i.e. the strata separate

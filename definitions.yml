@@ -239,6 +239,10 @@ site_strata_scenarios:
   - {name: site_only_k6, extra_crops: [], equal_weights: false, k: 6, crop_weight: 0}
   - {name: site_only_k8, extra_crops: [], equal_weights: false, k: 8, crop_weight: 0}
   - {name: site_only_k11, extra_crops: [], equal_weights: false, k: 11, crop_weight: 0}
+  # pesticide load (PAPA, papa_strata): per hexagon the load per pesticide
+  # group from its crops' intensity, a quarter of the weight (crop mix a
+  # quarter, site properties half)
+  - {name: pesticide_top_crops_k8, extra_crops: [], equal_weights: false, k: 8, crop_weight: 0.25, pesticide_weight: 0.25}
 # the pairs of scenarios compared (map of the changed hexagons, cross table)
 site_strata_comparisons:
   # number of strata (nested in the Ward tree)
@@ -257,6 +261,8 @@ site_strata_comparisons:
   # two levels: sandy and loamy soils first
   - [top_crops_k8, texture_top_crops_k8]
   - [site_only_k8, texture_top_crops_k8]
+  # pesticide load
+  - [top_crops_k8, pesticide_top_crops_k8]
   # periods
   - [top_crops_k6_2017_2020, top_crops_k6_2021_2025]
   - [top_crops_k8_2017_2020, top_crops_k8_2021_2025]
@@ -293,6 +299,33 @@ site_strata_sensitivity:
 bkr_compare: false
 bkr_path: soil_climate_regions/germany/time_invariant/shape/jki_bkr/data/bkr.shp
 bkr_field: BKR
+# pesticide intensity of the crops from the JKI PAPA surveys (confidential:
+# only the kg/ha per crop are written to results; ADR 26). papa_strata:
+# whether to run the scenarios with a pesticide load (set true together with
+# papa_root, the folder PAPA-Daten, in definitions.local.yml); the R data
+# file and the folder of the potato tables, relative to papa_root; the PAPA
+# crops (kultur) as DLR classes; crops without PAPA data and the PAPA or
+# DLR crop whose intensity they take (DLR class: proxy class); arable crops
+# in neither get none (forage, legumes)
+papa_strata: false
+papa_root: //fileshare/Daten/Aufwandmengen_PAPA/PAPA-Daten
+papa_rdata: papa_aufwandmengen_kultur_jahr.Rdata
+papa_potatoes: Kartoffeln/Hochrechnung_Anwendungsmengen_Kartoffeln
+papa_crops:
+  Winterweizen: 11
+  Wintergerste: 12
+  Mais: 30
+  Kartoffeln: 50
+  "Zuckerr\u00fcben": 60
+  Winterraps: 71
+papa_proxies:
+  13: 12   # winter rye: winter barley
+  14: 12   # other winter cereals (triticale): winter barley
+  21: 11   # spring wheat: winter wheat
+  22: 12   # spring barley: winter barley
+  23: 12   # spring oat: winter barley
+  72: 71   # sunflowers: rapeseed
+  120: 50  # vegetables/strawberries: potatoes
 # non-site drivers: radius (km) of the biogas capacity around a point
 driver_radius_km: 10
 

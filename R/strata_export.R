@@ -5,11 +5,13 @@
 # - results/strata/strata_hexagons.gpkg: every hexagon of any scenario
 #   (hex, polygon in EPSG:4326)
 # - results/strata/strata_map.csv: scenario x hexagon: stratum, name,
-#   colour, medoid, stability, the three largest crop shares
+#   colour, medoid, stability, the three largest crop shares, the
+#   pesticide load of the stratum (kg/ha and year; empty without PAPA)
 # - results/strata/strata_scenarios.csv: per scenario a button label and
-#   its settings (k, crop_weight, first_year, last_year), whether the data
-#   support its k (k_supported: a local peak of the silhouette; the peaks in
-#   silhouette_peaks) and the mean stability of its strata
+#   its settings (k, crop_weight, pesticide_weight, first_year, last_year),
+#   whether the data support its k (k_supported: a local peak of the
+#   silhouette; the peaks in silhouette_peaks) and the mean stability of its
+#   strata
 
 # colours of the strata of one scenario, in the order of the strata
 # (palette: scenario_colours())
@@ -36,7 +38,8 @@ fixed_legend <- function(colours, labels, slots = 12, text_size = 10.5) {
 
 # names of the strata of one scenario (paths of its site_strata branch):
 # the two site properties farthest from the average (weighted by their
-# importance) and the crop most over-represented; label = name with the
+# importance), the crop most over-represented and, with a pesticide load,
+# the pesticide group farthest from the national load; label = name with the
 # share of the arable land and the stability, as in the legend of the plots
 # (needs the legend of use_context())
 strata_names <- function(paths, variables) {
@@ -56,6 +59,19 @@ strata_names <- function(paths, variables) {
     slice_max(ratio, n = 1, by = stratum, with_ties = FALSE) |>
     left_join(legend |> select(value, class), by = "value") |>
     select(stratum, crop = class)
+  # with a pesticide load in the features: the group farthest from the
+  # national load (ratio), e.g. "fungicides \u2191"
+  features <- path("features")
+  pesticides <- path("pesticides")
+  names_pesticide <- if (length(features) == 1 && length(pesticides) == 1 &&
+                         any(str_starts(names(arrow::open_dataset(features)), "pesticide:"))) {
+    arrow::read_parquet(pesticides) |>
+      slice_max(abs(log(ratio)), n = 1, by = stratum, with_ties = FALSE) |>
+      transmute(stratum, pesticide = str_c(str_replace(group, "_", " "),
+                                           if_else(ratio > 1, " \u2191", " \u2193")))
+  } else {
+    tibble(stratum = integer(), pesticide = character())
+  }
   # two levels: the texture class of the stratum, and its purity (the share
   # of its arable points in that class)
   if (!"texture" %in% names(hexagons)) hexagons$texture <- NA_character_
@@ -70,11 +86,13 @@ strata_names <- function(paths, variables) {
     mutate(share = base / sum(base)) |>
     left_join(names_site, by = "stratum") |>
     left_join(names_crop, by = "stratum") |>
+    left_join(names_pesticide, by = "stratum") |>
     left_join(stability, by = "stratum") |>
     arrange(stratum) |>
     mutate(
       name = str_c(if_else(is.na(texture), "", str_c(str_to_sentence(texture), " \u00B7 ")),
-                   site, " \u00B7 ", crop),
+                   site, " \u00B7 ", crop,
+                   if_else(is.na(pesticide), "", str_c(" \u00B7 ", pesticide))),
       label = str_c(stratum, ": ", name, " (", scales::label_percent(accuracy = 1)(share),
                     "; stability ", scales::label_number(accuracy = 0.01)(jaccard),
                     if_else(is.na(texture), "",
@@ -86,11 +104,13 @@ strata_names <- function(paths, variables) {
 # short label of a scenario for a button, e.g. "8 largest crops, 8 strata",
 # "plus potatoes and vegetables, 11 strata", "site only, 8 strata",
 # "8 largest crops, 8 strata, 2017-2020", "8 largest crops, 3 sandy + 5
-# loamy strata"
+# loamy strata", "8 largest crops and pesticide load, 8 strata"
 scenario_label <- function(scenario, definitions) {
   extra <- str_to_lower(legend$class[match(scenario$extra_crops[[1]], legend$value)])
   crops <- if (scenario$crop_weight == 0) {
     "site only"
+  } else if ((scenario$pesticide_weight %||% 0) > 0) {
+    str_c(definitions$site_map_crops, " largest crops and pesticide load")
   } else if (length(extra) > 0) {
     str_c("plus ", str_flatten_comma(extra, " and "))
   } else {
@@ -127,15 +147,24 @@ export_strata_map <- function(site_strata, scenarios, variables, definitions, le
       summarise(crops = str_flatten_comma(str_c(
         str_to_lower(class), " ", round(100 * share), " %"
       )), .by = stratum)
+    # the pesticide load of each stratum (kg/ha and year, all groups; NA
+    # without the PAPA data)
+    pesticide <- if (length(path("pesticides")) == 1) {
+      arrow::read_parquet(path("pesticides")) |>
+        summarise(pesticide_kg_ha = round(sum(load), 2), .by = stratum)
+    } else {
+      tibble(stratum = integer(), pesticide_kg_ha = double())
+    }
     strata <- strata_names(paths, variables) |>
       left_join(crops, by = "stratum") |>
+      left_join(pesticide, by = "stratum") |>
       transmute(stratum, name, colour = str_to_upper(colours[stratum]),
-                stability = round(jaccard, 2), crops)
+                stability = round(jaccard, 2), crops, pesticide_kg_ha)
     arrow::read_parquet(path("hexagons")) |>
       transmute(scenario = name, hex, stratum = as.integer(stratum),
                 medoid = hex %in% medoids$hex) |>
       left_join(strata, by = "stratum") |>
-      select(scenario, hex, stratum, name, colour, medoid, stability, crops) |>
+      select(scenario, hex, stratum, name, colour, medoid, stability, crops, pesticide_kg_ha) |>
       arrange(hex)
   }) |>
     list_rbind()
@@ -147,7 +176,8 @@ export_strata_map <- function(site_strata, scenarios, variables, definitions, le
     peaks <- silhouette_peaks(arrow::read_parquet(path("diagnostics")))
     stability <- arrow::read_parquet(path("stability"))
     tibble(scenario = sc$name, label = scenario_label(sc, definitions), k = sc$k,
-           crop_weight = sc$crop_weight, first_year = sc$years[[1]][1],
+           crop_weight = sc$crop_weight, pesticide_weight = sc$pesticide_weight,
+           first_year = sc$years[[1]][1],
            last_year = sc$years[[1]][2], k_supported = sc$k %in% peaks,
            silhouette_peaks = str_flatten_comma(peaks),
            mean_stability = round(mean(stability$jaccard), 2))

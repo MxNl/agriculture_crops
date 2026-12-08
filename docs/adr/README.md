@@ -45,6 +45,7 @@ when the record was written.
 - [23. DLR CropTypes version 2.1 with 2025](0023-dlr-croptypes-version-2-1.md)
 - [24. Strata for the field-site selection](0024-strata-for-field-site-selection.md)
 - [25. Plot folders by topic and method](0025-plot-folders.md)
+- [26. Pesticide load of the strata from the JKI PAPA surveys](0026-pesticide-load-from-papa.md)
 
 ## Workflow
 

@@ -46,10 +46,16 @@
 #   typical hexagon (closest to the stratum's mean) and the mean distance
 #   of the stratum's hexagons to its mean (homogeneity)
 # - results/strata/<scenario>/strata_features.parquet: the feature matrix of
-#   the clustering per hexagon (site:<property>, crop:<value>)
+#   the clustering per hexagon (site:<property>, crop:<value>,
+#   pesticide:<group>)
+# - results/strata/<scenario>/strata_pesticides.parquet: per stratum and
+#   pesticide group the load (kg/ha of arable land and year, from the PAPA
+#   intensity of its crops; R/papa.R) and its ratio to the national load;
+#   empty without the PAPA data (papa_strata)
 
 # the scenarios of definitions.yml as a table (name, extra_crops,
-# equal_weights, k, crop_weight, years, k_sandy, k_loamy), one row per branch
+# equal_weights, k, crop_weight, pesticide_weight, years, k_sandy, k_loamy),
+# one row per branch
 site_strata_scenarios <- function(definitions) {
   map(definitions$site_strata_scenarios, \(sc) tibble(
     name = sc$name,
@@ -64,10 +70,15 @@ site_strata_scenarios <- function(definitions) {
                    else sc$k %||% definitions$site_strata_k),
     # the weight of the crop mix, else site_strata_crop_weight (0: site only)
     crop_weight = as.numeric(sc$crop_weight %||% definitions$site_strata_crop_weight),
+    # the weight of the pesticide load (PAPA, R/papa.R; 0: none); the site
+    # properties get the rest
+    pesticide_weight = as.numeric(sc$pesticide_weight %||% 0),
     # the first and last year of the crop mix, else all years
     years = list(as.integer(unlist(sc$years %||% range(definitions$years))))
   )) |>
-    list_rbind()
+    list_rbind() |>
+    # scenarios with a pesticide load only with the PAPA data (papa_strata)
+    filter(pesticide_weight == 0 | isTRUE(definitions$papa_strata))
 }
 
 # stability of the strata (after Hennig 2007, clusterboot): the hexagons
@@ -126,16 +137,19 @@ silhouette_peaks <- function(diagnostics) {
 }
 
 # the feature matrix of the hexagons of a scenario: per hexagon the site
-# scores (weighted by importance, or equally with equal_predictors) and the
-# crop shares, both blocks scaled to the same total variance and weighted by
-# the crop weight. table: the site table, restricted to the scenario's years.
-# Returns the hexagons (hex, points, base, site means, crop shares), the
-# matrix x (columns "site:<property>", "crop:<value>"), the predictor
-# weights, and the hexagon of each arable point (point_hex, NA: none)
+# scores (weighted by importance, or equally with equal_predictors), the
+# crop shares and, with a pesticide weight, the pesticide load per group;
+# the blocks scaled to the same total variance and weighted by the crop and
+# pesticide weights. table: the site table, restricted to the scenario's
+# years; intensity: the pesticide intensity per crop (R/papa.R, NULL: none).
+# Returns the hexagons (hex, points, base, site means, crop shares,
+# pesticide loads in kg/ha), the matrix x (columns "site:<property>",
+# "crop:<value>", "pesticide:<group>"), the predictor weights, and the
+# hexagon of each arable point (point_hex, NA: none)
 strata_features <- function(table, model_data, model_files, scenario, definitions, states,
                             hex_km2 = definitions$site_strata_hex_km2,
                             min_points = definitions$site_strata_min_points,
-                            equal_predictors = FALSE) {
+                            equal_predictors = FALSE, intensity = NULL) {
   weights <- site_weights(table)
   arable <- weights$base > 0
   base <- weights$base[arable]
@@ -186,6 +200,21 @@ strata_features <- function(table, model_data, model_files, scenario, definition
     ) |>
     filter(points >= min_points)
 
+  # pesticide load of the hexagons (kg/ha of arable land and year), from
+  # all crops, not only those of the crop block
+  if (!is.null(intensity)) {
+    all_crops <- intersect(names(weights$crops), as.character(unique(intensity$value)))
+    crop_sums <- tibble(hex = hex, base = base) |>
+      bind_cols(as_tibble(map(set_names(all_crops), \(v) weights$crops[[v]][arable]))) |>
+      filter(hex %in% hexagons$hex) |>
+      summarise(across(everything(), sum), .by = hex)
+    crop_sums <- crop_sums[match(hexagons$hex, crop_sums$hex), ]
+    hexagons <- bind_cols(hexagons, pesticide_load(
+      as.matrix(crop_sums[all_crops]), crop_sums$base, intensity
+    ))
+  }
+  load_cols <- names(hexagons)[str_starts(names(hexagons), "load_")]
+
   # feature matrix: both blocks scaled to the same total variance
   site <- scale(as.matrix(hexagons[importance$variable])) %*%
     diag(sqrt(importance$weight / sum(importance$weight)), nrow(importance))
@@ -195,10 +224,18 @@ strata_features <- function(table, model_data, model_files, scenario, definition
   mix <- scale(sqrt(as.matrix(hexagons[str_c("crop_", crops)])), scale = equal)
   block <- \(m) m / sqrt(sum(apply(m, 2, var)))
   alpha <- scenario$crop_weight
-  x <- cbind(sqrt(1 - alpha) * block(site), sqrt(alpha) * block(mix))
+  beta <- scenario$pesticide_weight %||% 0
+  x <- cbind(sqrt(1 - alpha - beta) * block(site), sqrt(alpha) * block(mix))
+  colnames(x) <- c(str_c("site:", importance$variable), str_c("crop:", crops))
+  # pesticide load: standardised per group (each group counts equally)
+  if (beta > 0) {
+    if (length(load_cols) == 0) stop("Scenario ", scenario$name, ": no pesticide intensity")
+    load <- scale(as.matrix(hexagons[load_cols]))
+    colnames(load) <- str_c("pesticide:", str_remove(load_cols, "^load_"))
+    x <- cbind(x, sqrt(beta) * block(load))
+  }
   # (a crop weight of 0: the crop block is 0 and adds nothing)
   x[!is.finite(x)] <- 0
-  colnames(x) <- c(str_c("site:", importance$variable), str_c("crop:", crops))
   list(hexagons = hexagons, x = x, importance = importance,
        point_hex = if_else(hex %in% hexagons$hex, hex, NA_integer_), arable = arable,
        base = base)
@@ -234,14 +271,18 @@ strata_cluster_texture <- function(x, sandy, k_sandy, k_loamy, w) {
 }
 
 compute_site_strata <- function(site_table, model_data, model_files, scenario, definitions,
-                                legend_file, states) {
+                                legend_file, states, pesticide_intensity = character(0)) {
   use_context(definitions, legend_file, states)
   table <- arrow::read_parquet(site_table)
   # the crop mix of the scenario's years only
   years_scenario <- seq(scenario$years[[1]][1], scenario$years[[1]][2])
   table <- table |>
     select(!(starts_with("crop_") & !any_of(str_c("crop_", years_scenario))))
-  features <- strata_features(table, model_data, model_files, scenario, definitions, states)
+  intensity <- if (length(pesticide_intensity) > 0) {
+    read_csv(pesticide_intensity, show_col_types = FALSE)
+  }
+  features <- strata_features(table, model_data, model_files, scenario, definitions, states,
+                              intensity = intensity)
   hexagons <- features$hexagons
   importance <- features$importance
   x <- features$x
@@ -325,13 +366,26 @@ compute_site_strata <- function(site_table, model_data, model_files, scenario, d
       crop_area_share = area / sum(area),
       .by = value
     )
+  # pesticide load of the strata (kg/ha of arable land and year; empty
+  # without the PAPA data) and its ratio to the national load
+  strata_pesticides <- if (!any(str_starts(names(hexagons), "load_"))) {
+    tibble(stratum = integer(), group = character(), load = double(), ratio = double())
+  } else hexagons |>
+    select(stratum, base, starts_with("load_")) |>
+    pivot_longer(starts_with("load_"), names_to = "group", names_prefix = "load_",
+                 values_to = "load") |>
+    summarise(load = weighted.mean(load, base), base = sum(base), .by = c(stratum, group)) |>
+    mutate(ratio = load / weighted.mean(load, base), .by = group) |>
+    select(stratum, group, load, ratio)
 
   dir_out <- file.path("results/strata", scenario$name)
   dir.create(dir_out, showWarnings = FALSE, recursive = TRUE)
   paths <- file.path(dir_out, str_c("strata_", c("hexagons", "profiles", "crops", "diagnostics",
-                                                 "stability", "medoids", "features"),
+                                                 "stability", "medoids", "features",
+                                                 "pesticides"),
                                     ".parquet"))
-  arrow::write_parquet(hexagons |> select(hex, stratum, points, base, sand, sandy_share, texture),
+  arrow::write_parquet(hexagons |> select(hex, stratum, points, base, sand, sandy_share, texture,
+                                          starts_with("load_")),
                        paths[1])
   arrow::write_parquet(profiles, paths[2])
   arrow::write_parquet(strata_crops, paths[3])
@@ -339,6 +393,7 @@ compute_site_strata <- function(site_table, model_data, model_files, scenario, d
   arrow::write_parquet(stability, paths[5])
   arrow::write_parquet(medoids, paths[6])
   arrow::write_parquet(bind_cols(tibble(hex = hexagons$hex), as_tibble(x)), paths[7])
+  arrow::write_parquet(strata_pesticides, paths[8])
   paths
 }
 
@@ -366,6 +421,12 @@ plot_site_strata <- function(site_strata, scenario, palette, variables, definiti
     if (scenario$equal_weights) ", every crop equally" else ", weighted by area",
     ", ", str_flatten(scenario$years[[1]], "\u2013")
   )
+  pesticide_text <- if ((scenario$pesticide_weight %||% 0) > 0) {
+    str_glue(" and their pesticide load per group (JKI PAPA intensity of their crops; ",
+             "{scales::label_percent()(scenario$pesticide_weight)} of the weight)")
+  } else {
+    ""
+  }
   texture_text <- if (!is.na(scenario$k_sandy)) {
     str_glue("Two levels: the hexagons first split into sandy (mean sand \u2265 ",
              "{definitions$site_strata_texture_sand}%, SoilGrids 0\u201330 cm) and loamy, then ",
@@ -437,18 +498,28 @@ plot_site_strata <- function(site_strata, scenario, palette, variables, definiti
   element_crops <- marquee::element_marquee(
     hjust = 1, style = marquee::classic_style(align = "right", margin = marquee::trbl(0))
   )
+  # with a pesticide load: its ratio per group below the crops
+  pesticide <- (scenario$pesticide_weight %||% 0) > 0 && length(site_strata) >= 8
+  pesticide_rows <- if (pesticide) {
+    arrow::read_parquet(site_strata[8]) |>
+      transmute(stratum, ratio, crop_label = str_c("Pesticide load: ", str_replace(group, "_", " ")))
+  }
+  crop_levels <- str_c("{", crops$colour, " \u25A0} ", crops$class)
   plot_crops <- strata_crops |>
     left_join(crops |> select(value, class, colour), by = "value") |>
+    mutate(crop_label = str_c("{", colour, " \u25A0} ", class)) |>
+    select(stratum, ratio, crop_label) |>
+    bind_rows(pesticide_rows) |>
     mutate(
-      crop_label = factor(str_c("{", colour, " \u25A0} ", class),
-                          levels = rev(str_c("{", crops$colour, " \u25A0} ", crops$class))),
+      crop_label = factor(crop_label, levels = rev(c(crop_levels,
+                                                     sort(unique(pesticide_rows$crop_label))))),
       stratum = factor(strata$axis[stratum], levels = strata$axis)
     ) |>
     ggplot(aes(stratum, crop_label, fill = ratio)) +
     geom_tile(colour = "white", linewidth = 0.4) +
     scale_fill_ratio(definitions, name = "Selection ratio\n(1 = as on all\narable land)") +
     scale_x_discrete(position = "top") +
-    labs(x = NULL, y = NULL, title = "Crops") +
+    labs(x = NULL, y = NULL, title = if (pesticide) "Crops and pesticide load" else "Crops") +
     theme_charts() +
     theme(panel.grid = element_blank(), axis.text.x.top = axis_strata,
           axis.text.y.left = element_crops, plot.title = element_text(size = rel(0.9)))
@@ -464,9 +535,11 @@ plot_site_strata <- function(site_strata, scenario, palette, variables, definiti
         "Hexagons of {definitions$site_strata_hex_km2} km\u00B2 grouped into {k} strata (Ward ",
         "clustering) by their site properties (one per group of correlated ones, weighted by ",
         "their importance for the crops in the models) and their crop mix ({crop_text}; ",
-        "{scales::label_percent()(scenario$crop_weight)} of the weight). ",
+        "{scales::label_percent()(scenario$crop_weight)} of the weight){pesticide_text}. ",
         "{texture_text}Strata need not be connected. Legend: the two most distinctive site properties, the ",
-        "most over-represented crop, the share of the arable land, the stability (mean Jaccard ",
+        "most over-represented crop, ",
+        "{if (pesticide) 'the pesticide group farthest from the national load, ' else ''}",
+        "the share of the arable land, the stability (mean Jaccard ",
         "index in {definitions$site_strata_bootstrap} bootstrap reclusterings; > 0.75 stable, ",
         "< 0.5 not). Outlined: the typical hexagon of each stratum (closest to its mean)."
       ),

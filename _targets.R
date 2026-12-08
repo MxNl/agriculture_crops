@@ -50,6 +50,9 @@ workers <- read_definitions("definitions.yml")$workers %||% 1
 # the comparison with the soil-climate regions only where their map is
 # available (bkr_compare in definitions.yml)
 compare_bkr <- isTRUE(read_definitions("definitions.yml")$bkr_compare)
+# the pesticide scenarios need the PAPA data (papa_strata, papa_root in
+# definitions.local.yml)
+use_papa <- isTRUE(read_definitions("definitions.yml")$papa_strata)
 tar_option_set(
   packages = packages,
   trust_timestamps = TRUE,
@@ -270,13 +273,33 @@ list(
   tar_target(settings_site_strata, pick_settings(definitions, c(
     "years", "site_map_crops", "site_strata_hex_km2", "site_strata_min_points", "site_strata_k",
     "site_strata_k_range", "site_strata_crop_weight", "site_strata_scenarios",
-    "site_strata_bootstrap", "site_sample_seed", "site_strata_texture_sand"
+    "site_strata_bootstrap", "site_sample_seed", "site_strata_texture_sand", "papa_strata"
   ))),
   tar_target(strata_scenarios, site_strata_scenarios(settings_site_strata)),
+  # pesticide intensity of the crops (R/papa.R; PAPA data, confidential)
+  if (use_papa) list(
+    tar_target(settings_papa, pick_settings(definitions, c(
+      "papa_root", "papa_rdata", "papa_potatoes", "papa_crops", "papa_proxies"
+    ))),
+    tar_target(papa_files, papa_input_files(settings_papa), format = "file"),
+    tar_target(
+      pesticide_intensity,
+      papa_intensity(papa_files, pixel_counts, settings_papa, legend_file),
+      format = "file"
+    ),
+    tar_target(
+      plots_pesticides,
+      plot_pesticides(pesticide_intensity, site_strata, strata_scenarios, definitions,
+                      legend_file, states),
+      format = "file"
+    )
+  ) else list(
+    tar_target(pesticide_intensity, character(0))
+  ),
   tar_target(
     site_strata,
     compute_site_strata(site_table, model_data, model_crop, strata_scenarios, settings_site_strata,
-                        legend_file, states),
+                        legend_file, states, pesticide_intensity),
     pattern = map(strata_scenarios),
     format = "file"
   ),

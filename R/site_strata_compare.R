@@ -110,7 +110,9 @@ compare_strata_scenarios <- function(site_strata, scenarios, definitions, states
   hexagons <- strata_hexagons(site_strata, scenarios)
   palette <- scenario_colours(site_strata, scenarios)
   # the pairs of site_strata_comparisons (each a pair of scenario names)
-  pairs <- map(definitions$site_strata_comparisons, as.character)
+  # (pairs with a scenario not run, e.g. without the PAPA data, left out)
+  pairs <- map(definitions$site_strata_comparisons, as.character) |>
+    keep(\(pair) all(pair %in% scenarios$name))
 
   plots <- map(pairs, \(pair) {
     base_name <- pair[1]
