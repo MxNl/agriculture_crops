@@ -2,6 +2,11 @@
 # a similar site and a similar crop mix (targets site_strata, one branch per
 # scenario of site_strata_scenarios; plots in plots_site_strata).
 #
+# Two levels (scenario texture: {sandy, loamy}): the hexagons first split
+# into sandy (mean sand content >= site_strata_texture_sand, SoilGrids
+# 0-30 cm) and loamy, then Ward within each class with its own number of
+# strata, as the PLAP sites are chosen on sandy and loamy soils.
+#
 # Scenarios: the crops (the site_map_crops largest plus extra_crops, e.g.
 # potatoes and vegetables for their high pesticide pressure) and their
 # weighting: by area (equal_weights: false; the large crops dominate) or
@@ -24,7 +29,8 @@
 #   site_strata_k_range as a diagnostic
 #
 # - results/strata/<scenario>/strata_hexagons.parquet: hexagon, stratum,
-#   arable weight
+#   arable weight, mean sand content, share of sandy points, texture class
+#   (scenarios with two levels)
 # - results/strata/<scenario>/strata_profiles.parquet: stratum x predictor,
 #   mean score
 # - results/strata/<scenario>/strata_crops.parquet: stratum x crop, share,
@@ -42,14 +48,19 @@
 #   the clustering per hexagon (site:<property>, crop:<value>)
 
 # the scenarios of definitions.yml as a table (name, extra_crops,
-# equal_weights, k, crop_weight, years), one row per branch
+# equal_weights, k, crop_weight, years, k_sandy, k_loamy), one row per branch
 site_strata_scenarios <- function(definitions) {
   map(definitions$site_strata_scenarios, \(sc) tibble(
     name = sc$name,
     extra_crops = list(as.integer(unlist(sc$extra_crops))),
     equal_weights = isTRUE(sc$equal_weights),
-    # the number of strata, else site_strata_k
-    k = as.integer(sc$k %||% definitions$site_strata_k),
+    # two levels (texture: {sandy: k_sandy, loamy: k_loamy}): the hexagons
+    # first split into sandy and loamy, then k_sandy and k_loamy strata within
+    k_sandy = as.integer(sc$texture$sandy %||% NA),
+    k_loamy = as.integer(sc$texture$loamy %||% NA),
+    # the number of strata (with texture: their sum), else site_strata_k
+    k = as.integer(if (!is.null(sc$texture)) sc$texture$sandy + sc$texture$loamy
+                   else sc$k %||% definitions$site_strata_k),
     # the weight of the crop mix, else site_strata_crop_weight (0: site only)
     crop_weight = as.numeric(sc$crop_weight %||% definitions$site_strata_crop_weight),
     # the first and last year of the crop mix, else all years
@@ -61,12 +72,14 @@ site_strata_scenarios <- function(definitions) {
 # stability of the strata (after Hennig 2007, clusterboot): the hexagons
 # resampled n_boot times (with replacement; each drawn hexagon once),
 # reclustered, and per stratum the Jaccard index of its hexagons with the
-# most similar new cluster, averaged
-strata_stability <- function(x, stratum, k, n_boot, seed) {
+# most similar new cluster, averaged. recluster(drawn): the strata of the
+# drawn hexagons (default: Ward with k strata)
+strata_stability <- function(x, stratum, k, n_boot, seed, recluster = NULL) {
+  recluster <- recluster %||% \(drawn) cutree(hclust(dist(x[drawn, ]), method = "ward.D2"), k)
   set.seed(seed)
   boot <- map(seq_len(n_boot), \(b) {
     drawn <- sort(unique(sample(nrow(x), nrow(x), replace = TRUE)))
-    new <- cutree(hclust(dist(x[drawn, ]), method = "ward.D2"), k)
+    new <- recluster(drawn)
     old <- stratum[drawn]
     map_dbl(seq_len(k), \(s) {
       a <- old == s
@@ -190,6 +203,22 @@ strata_cluster <- function(x, k, w, method = "ward", seed = 1) {
   as.integer(rank(-sizes, ties.method = "first")[as.character(cl)])
 }
 
+# two levels: the strata of the sandy hexagons (1..k_sandy, numbered by
+# arable weight) and of the loamy ones (k_sandy + 1..k), each by
+# strata_cluster(); a class with fewer hexagons than strata gets one per
+# hexagon
+strata_cluster_texture <- function(x, sandy, k_sandy, k_loamy, w) {
+  stratum <- integer(nrow(x))
+  for (class in c(TRUE, FALSE)) {
+    i <- which(sandy == class)
+    k_class <- min(if (class) k_sandy else k_loamy, length(i))
+    offset <- if (class) 0L else k_sandy
+    stratum[i] <- offset + if (k_class > 1) strata_cluster(x[i, , drop = FALSE], k_class, w[i])
+                           else 1L
+  }
+  stratum
+}
+
 compute_site_strata <- function(site_table, model_data, model_files, scenario, definitions,
                                 legend_file, states) {
   use_context(definitions, legend_file, states)
@@ -203,23 +232,59 @@ compute_site_strata <- function(site_table, model_data, model_files, scenario, d
   importance <- features$importance
   x <- features$x
 
-  tree <- hclust(dist(x), method = "ward.D2")
+  # sand of the hexagons: mean sand content and the share of the arable
+  # points with at least site_strata_texture_sand % (sandy)
+  threshold <- definitions$site_strata_texture_sand
+  sand <- tibble(hex = features$point_hex, base = features$base,
+                 sand = table$sand[features$arable]) |>
+    filter(!is.na(hex), !is.na(sand)) |>
+    summarise(sandy_share = sum(base * (sand >= threshold)) / sum(base),
+              sand = weighted.mean(sand, base), .by = hex)
+  hexagons <- hexagons |> left_join(sand, by = "hex")
+  texture <- !is.na(scenario$k_sandy)
+  # sandy: mean sand content of the hexagon above the threshold (no sand
+  # values: loamy)
+  sandy <- coalesce(hexagons$sand >= threshold, FALSE)
+  cluster_k <- if (texture) {
+    # k strata split between the classes in the proportion of the scenario
+    \(rows, k) {
+      k_s <- max(1L, round(k * scenario$k_sandy / scenario$k))
+      strata_cluster_texture(x[rows, , drop = FALSE], sandy[rows], k_s, max(1L, k - k_s),
+                             hexagons$base[rows])
+    }
+  } else {
+    \(rows, k) strata_cluster(x[rows, , drop = FALSE], k, hexagons$base[rows])
+  }
+
   d <- as.matrix(dist(x))
   total <- sum(scale(x, scale = FALSE)^2)
   ks <- seq(definitions$site_strata_k_range[1], definitions$site_strata_k_range[2])
+  all_rows <- seq_len(nrow(x))
   diagnostics <- map(ks, \(k) {
-    cl <- cutree(tree, k)
+    cl <- cluster_k(all_rows, k)
     within <- sum(map_dbl(split(seq_len(nrow(x)), cl), \(i) sum(scale(x[i, , drop = FALSE], scale = FALSE)^2)))
     tibble(k = k, silhouette = mean_silhouette(d, cl), explained = 1 - within / total)
   }) |>
     list_rbind() |>
     mutate(chosen = k == scenario$k)
 
-  # strata numbered by arable area (1 = largest)
-  hexagons$stratum <- strata_cluster(x, scenario$k, hexagons$base)
+  # strata numbered by arable area (1 = largest; with texture the sandy
+  # strata first)
+  hexagons$stratum <- if (texture) {
+    strata_cluster_texture(x, sandy, scenario$k_sandy, scenario$k_loamy, hexagons$base)
+  } else {
+    strata_cluster(x, scenario$k, hexagons$base)
+  }
+  hexagons$texture <- if (texture) if_else(sandy, "sandy", "loamy") else NA_character_
 
-  stability <- strata_stability(x, hexagons$stratum, scenario$k, definitions$site_strata_bootstrap,
-                                definitions$site_sample_seed)
+  stability <- strata_stability(
+    x, hexagons$stratum, scenario$k, definitions$site_strata_bootstrap,
+    definitions$site_sample_seed,
+    recluster = if (texture) \(drawn) strata_cluster_texture(
+      x[drawn, , drop = FALSE], sandy[drawn], scenario$k_sandy, scenario$k_loamy,
+      hexagons$base[drawn]
+    )
+  )
   # typical hexagon: the closest to the stratum's mean in the feature space;
   # homogeneity: the mean distance of the stratum's hexagons to its mean
   medoids <- map(seq_len(scenario$k), \(s) {
@@ -252,7 +317,8 @@ compute_site_strata <- function(site_table, model_data, model_files, scenario, d
   paths <- file.path(dir_out, str_c("strata_", c("hexagons", "profiles", "crops", "diagnostics",
                                                  "stability", "medoids", "features"),
                                     ".parquet"))
-  arrow::write_parquet(hexagons |> select(hex, stratum, points, base), paths[1])
+  arrow::write_parquet(hexagons |> select(hex, stratum, points, base, sand, sandy_share, texture),
+                       paths[1])
   arrow::write_parquet(profiles, paths[2])
   arrow::write_parquet(strata_crops, paths[3])
   arrow::write_parquet(diagnostics, paths[4])
@@ -286,6 +352,14 @@ plot_site_strata <- function(site_strata, scenario, palette, variables, definiti
     if (scenario$equal_weights) ", every crop equally" else ", weighted by area",
     ", ", str_flatten(scenario$years[[1]], "\u2013")
   )
+  texture_text <- if (!is.na(scenario$k_sandy)) {
+    str_glue("Two levels: the hexagons first split into sandy (mean sand \u2265 ",
+             "{definitions$site_strata_texture_sand}%, SoilGrids 0\u201330 cm) and loamy, then ",
+             "{scenario$k_sandy} and {scenario$k_loamy} strata within (purity: share of the ",
+             "stratum's arable points in its class). ")
+  } else {
+    ""
+  }
   f1 <- read_crop_accuracy(accuracy)
   hexagons <- arrow::read_parquet(site_strata[1])
   profiles <- arrow::read_parquet(site_strata[2]) |>
@@ -377,7 +451,7 @@ plot_site_strata <- function(site_strata, scenario, palette, variables, definiti
         "clustering) by their site properties (one per group of correlated ones, weighted by ",
         "their importance for the crops in the models) and their crop mix ({crop_text}; ",
         "{scales::label_percent()(scenario$crop_weight)} of the weight). ",
-        "Strata need not be connected. Legend: the two most distinctive site properties, the ",
+        "{texture_text}Strata need not be connected. Legend: the two most distinctive site properties, the ",
         "most over-represented crop, the share of the arable land, the stability (mean Jaccard ",
         "index in {definitions$site_strata_bootstrap} bootstrap reclusterings; > 0.75 stable, ",
         "< 0.5 not). Outlined: the typical hexagon of each stratum (closest to its mean)."

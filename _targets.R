@@ -270,7 +270,7 @@ list(
   tar_target(settings_site_strata, pick_settings(definitions, c(
     "years", "site_map_crops", "site_strata_hex_km2", "site_strata_min_points", "site_strata_k",
     "site_strata_k_range", "site_strata_crop_weight", "site_strata_scenarios",
-    "site_strata_bootstrap", "site_sample_seed"
+    "site_strata_bootstrap", "site_sample_seed", "site_strata_texture_sand"
   ))),
   tar_target(strata_scenarios, site_strata_scenarios(settings_site_strata)),
   tar_target(

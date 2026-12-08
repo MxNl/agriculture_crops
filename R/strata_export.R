@@ -54,23 +54,37 @@ strata_names <- function(paths, variables) {
     slice_max(ratio, n = 1, by = stratum, with_ties = FALSE) |>
     left_join(legend |> select(value, class), by = "value") |>
     select(stratum, crop = class)
+  # two levels: the texture class of the stratum, and its purity (the share
+  # of its arable points in that class)
+  if (!"texture" %in% names(hexagons)) hexagons$texture <- NA_character_
+  if (!"sandy_share" %in% names(hexagons)) hexagons$sandy_share <- NA_real_
   hexagons |>
-    summarise(base = sum(base), .by = stratum) |>
+    summarise(
+      purity = sum(base * if_else(texture == "sandy", sandy_share, 1 - sandy_share),
+                   na.rm = TRUE) / sum(base),
+      texture = first(texture),
+      base = sum(base), .by = stratum
+    ) |>
     mutate(share = base / sum(base)) |>
     left_join(names_site, by = "stratum") |>
     left_join(names_crop, by = "stratum") |>
     left_join(stability, by = "stratum") |>
     arrange(stratum) |>
     mutate(
-      name = str_c(site, " \u00B7 ", crop),
+      name = str_c(if_else(is.na(texture), "", str_c(str_to_sentence(texture), " \u00B7 ")),
+                   site, " \u00B7 ", crop),
       label = str_c(stratum, ": ", name, " (", scales::label_percent(accuracy = 1)(share),
-                    "; stability ", scales::label_number(accuracy = 0.01)(jaccard), ")")
+                    "; stability ", scales::label_number(accuracy = 0.01)(jaccard),
+                    if_else(is.na(texture), "",
+                            str_c("; purity ", scales::label_percent(accuracy = 1)(purity))),
+                    ")")
     )
 }
 
 # short label of a scenario for a button, e.g. "8 largest crops, 8 strata",
 # "plus potatoes and vegetables, 11 strata", "site only, 8 strata",
-# "8 largest crops, 8 strata, 2017-2020"
+# "8 largest crops, 8 strata, 2017-2020", "8 largest crops, 3 sandy + 5
+# loamy strata"
 scenario_label <- function(scenario, definitions) {
   extra <- str_to_lower(legend$class[match(scenario$extra_crops[[1]], legend$value)])
   crops <- if (scenario$crop_weight == 0) {
@@ -84,7 +98,12 @@ scenario_label <- function(scenario, definitions) {
   period <- if (!identical(as.integer(years), as.integer(range(definitions$years)))) {
     str_c(", ", str_flatten(years, "\u2013"))
   }
-  str_c(crops, ", ", scenario$k, " strata", period)
+  strata <- if (!is.na(scenario$k_sandy %||% NA)) {
+    str_c(scenario$k_sandy, " sandy + ", scenario$k_loamy, " loamy strata")
+  } else {
+    str_c(scenario$k, " strata")
+  }
+  str_c(crops, ", ", strata, period)
 }
 
 export_strata_map <- function(site_strata, scenarios, variables, definitions, legend_file,

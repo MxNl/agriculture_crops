@@ -47,13 +47,29 @@ data-driven regions with expert labels).
     how much the crop mix shapes them;
   - periods `_2017_2020` and `_2021_2025`: the crop mix of two periods only
     (`years`), to check that the strata are stable in time.
-- Scenario matrix (December 2026, 21 scenarios): the crop sets `top_crops`
+- Scenario matrix (December 2026, 21 scenarios, plus the two-level one): the crop sets `top_crops`
   and `with_potatoes_vegetables`, each with k = 6, 8 and 11, each for all
   years and both periods; `site_only` with k = 6, 8 and 11, without periods
   (with crop weight 0 the years do not enter the clustering). The first,
   `top_crops_k8`, is the reference of the colours. Compared
   (`site_strata_comparisons`, 16 pairs): neighbouring k of a crop set, the
   crop sets at the same k, and the two periods of each scenario.
+- Two levels, sandy and loamy soils (`texture: {sandy, loamy}` in a
+  scenario; `texture_top_crops_k8` with 3 + 5 strata): as the PLAP sites are
+  chosen on sandy and loamy soils, the hexagons are first split by the mean
+  sand content of their arable points (SoilGrids, 0–30 cm) at
+  `site_strata_texture_sand` (50 %), the trough between the two modes of
+  the sample points (20–30 % and 60–75 % sand; 40 % of the points above
+  50 %, clay-rich soils ≥ 35 % clay only 2 %, so with the loamy ones). Then
+  Ward within each class; the sandy strata numbered first, names starting
+  with "Sandy" or "Loamy", and the purity of each stratum (share of its
+  arable points in its class) in the legend. Stability by reclustering
+  within the classes; the diagnostics over k split k between the classes in
+  the scenario's proportion. Weighting the texture properties more was
+  considered but not chosen: Ward still cuts a continuous gradient, so
+  strata could mix sandy and loamy hexagons. SoilGrids smooths the texture
+  at 250 m; the topsoil texture of the BÜK200 (KA5) would be more accurate
+  and can replace it later.
 - Per scenario optional `crop_weight` and `years` override
   `site_strata_crop_weight` and the full period.
 - Stability (Hennig 2007, as in `fpc::clusterboot`): the hexagons are
@@ -144,6 +160,12 @@ data-driven regions with expert labels).
   silt and pH separate them most; strata 1 and 3 (cooler rapeseed and
   winter-cereal regions) and the sugar-beet strata 6 and 7 merge lowest in
   the tree.
+- Two levels (200,000 real points, v2.0, `texture_top_crops_k8`): mean
+  stability 0.70 against 0.56 for `top_crops_k8`, purity 85–100 %;
+  adjusted Rand index 0.51 against `top_crops_k8`. Two strata of
+  `top_crops_k8` are mixed in texture (53 % and 72 % sandy hexagons) and are
+  split here; the sandy strata are the rye region of the northeast, the
+  maize region of the northwest and the sandy rapeseed region of the north.
 - Time: 2017–2020 against 2021–2025 gives an adjusted Rand index of 0.56;
   most strata keep 77–93 % of their area, two split between two strata of
   the other period.

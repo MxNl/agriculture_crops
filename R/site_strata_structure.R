@@ -65,7 +65,18 @@ plot_strata_structure_scenario <- function(paths, scenario, colours, variables, 
 
   # 1. tree of the strata: Ward on the centres with their sizes reproduces
   # the merges of the full tree above the cut
-  tree <- hclust(dist(centres), method = "ward.D2", members = n)
+  # (two levels: the texture classes merge last; their merge drawn just
+  # above the highest merge within the classes, not to scale)
+  texture <- hexagons |> summarise(texture = first(texture), .by = stratum) |> arrange(stratum)
+  two_levels <- "texture" %in% names(hexagons) && !all(is.na(texture$texture))
+  centres_tree <- centres
+  if (two_levels) {
+    centres_tree <- cbind(centres, 4 * max(dist(centres)) * (texture$texture == "sandy"))
+  }
+  tree <- hclust(dist(centres_tree), method = "ward.D2", members = n)
+  if (two_levels && k > 2) {
+    tree$height[k - 1] <- 1.25 * max(tree$height[-(k - 1)])
+  }
   segments <- dendrogram_segments(tree)
   leaves <- tibble(stratum = tree$order, x = seq_len(k))
   plot_tree <- ggplot() +
@@ -76,7 +87,11 @@ plot_strata_structure_scenario <- function(paths, scenario, colours, variables, 
     scale_colour_manual(values = colours) +
     scale_x_continuous(breaks = NULL) +
     labs(x = NULL, y = "Ward merge height",
-         title = "Tree of the strata: low merges = similar strata") +
+         title = if (two_levels) {
+           "Tree of the strata: low merges = similar strata (top: sandy | loamy, not to scale)"
+         } else {
+           "Tree of the strata: low merges = similar strata"
+         }) +
     theme_charts() +
     theme(plot.title = element_text(size = rel(0.9)))
 

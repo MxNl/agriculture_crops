@@ -227,6 +227,9 @@ site_strata_scenarios:
   - {name: with_potatoes_vegetables_k8_2021_2025, extra_crops: [50, 120], equal_weights: true, k: 8, years: [2021, 2025]}
   - {name: with_potatoes_vegetables_k11_2017_2020, extra_crops: [50, 120], equal_weights: true, k: 11, years: [2017, 2020]}
   - {name: with_potatoes_vegetables_k11_2021_2025, extra_crops: [50, 120], equal_weights: true, k: 11, years: [2021, 2025]}
+  # two levels: sandy and loamy hexagons first (site_strata_texture_sand),
+  # then 3 and 5 strata within
+  - {name: texture_top_crops_k8, extra_crops: [], equal_weights: false, texture: {sandy: 3, loamy: 5}}
   # site only (crop weight 0; no periods: the years do not enter)
   - {name: site_only_k6, extra_crops: [], equal_weights: false, k: 6, crop_weight: 0}
   - {name: site_only_k8, extra_crops: [], equal_weights: false, k: 8, crop_weight: 0}
@@ -246,6 +249,9 @@ site_strata_comparisons:
   - [top_crops_k6, site_only_k6]
   - [top_crops_k8, site_only_k8]
   - [top_crops_k11, site_only_k11]
+  # two levels: sandy and loamy soils first
+  - [top_crops_k8, texture_top_crops_k8]
+  - [site_only_k8, texture_top_crops_k8]
   # periods
   - [top_crops_k6_2017_2020, top_crops_k6_2021_2025]
   - [top_crops_k8_2017_2020, top_crops_k8_2021_2025]
@@ -253,6 +259,10 @@ site_strata_comparisons:
   - [with_potatoes_vegetables_k6_2017_2020, with_potatoes_vegetables_k6_2021_2025]
   - [with_potatoes_vegetables_k8_2017_2020, with_potatoes_vegetables_k8_2021_2025]
   - [with_potatoes_vegetables_k11_2017_2020, with_potatoes_vegetables_k11_2021_2025]
+# two-level strata (scenarios with texture): a hexagon is sandy if the mean
+# sand content of its arable points (SoilGrids, 0-30 cm, %) is at least this
+# (the trough between the sandy and the loamy mode of the sample points)
+site_strata_texture_sand: 50
 # bootstrap reclusterings for the stability of the strata
 site_strata_bootstrap: 50
 # sensitivity of the strata: the base scenario recomputed with one choice
