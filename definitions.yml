@@ -207,18 +207,52 @@ site_strata_crop_weight: 0.5
 # is the reference of the colours: a stratum of another scenario gets the
 # colour of the reference stratum it overlaps most
 site_strata_scenarios:
+  # top crops, weighted by area
   - {name: top_crops_k8, extra_crops: [], equal_weights: false, k: 8}
+  - {name: top_crops_k6, extra_crops: [], equal_weights: false, k: 6}
   - {name: top_crops_k11, extra_crops: [], equal_weights: false, k: 11}
-  - {name: with_potatoes_vegetables_k11, extra_crops: [50, 120], equal_weights: true, k: 11}
-  - {name: site_only_k8, extra_crops: [], equal_weights: false, k: 8, crop_weight: 0}
+  - {name: top_crops_k6_2017_2020, extra_crops: [], equal_weights: false, k: 6, years: [2017, 2020]}
+  - {name: top_crops_k6_2021_2025, extra_crops: [], equal_weights: false, k: 6, years: [2021, 2025]}
   - {name: top_crops_k8_2017_2020, extra_crops: [], equal_weights: false, k: 8, years: [2017, 2020]}
   - {name: top_crops_k8_2021_2025, extra_crops: [], equal_weights: false, k: 8, years: [2021, 2025]}
+  - {name: top_crops_k11_2017_2020, extra_crops: [], equal_weights: false, k: 11, years: [2017, 2020]}
+  - {name: top_crops_k11_2021_2025, extra_crops: [], equal_weights: false, k: 11, years: [2021, 2025]}
+  # plus potatoes and vegetables, every crop equally
+  - {name: with_potatoes_vegetables_k6, extra_crops: [50, 120], equal_weights: true, k: 6}
+  - {name: with_potatoes_vegetables_k8, extra_crops: [50, 120], equal_weights: true, k: 8}
+  - {name: with_potatoes_vegetables_k11, extra_crops: [50, 120], equal_weights: true, k: 11}
+  - {name: with_potatoes_vegetables_k6_2017_2020, extra_crops: [50, 120], equal_weights: true, k: 6, years: [2017, 2020]}
+  - {name: with_potatoes_vegetables_k6_2021_2025, extra_crops: [50, 120], equal_weights: true, k: 6, years: [2021, 2025]}
+  - {name: with_potatoes_vegetables_k8_2017_2020, extra_crops: [50, 120], equal_weights: true, k: 8, years: [2017, 2020]}
+  - {name: with_potatoes_vegetables_k8_2021_2025, extra_crops: [50, 120], equal_weights: true, k: 8, years: [2021, 2025]}
+  - {name: with_potatoes_vegetables_k11_2017_2020, extra_crops: [50, 120], equal_weights: true, k: 11, years: [2017, 2020]}
+  - {name: with_potatoes_vegetables_k11_2021_2025, extra_crops: [50, 120], equal_weights: true, k: 11, years: [2021, 2025]}
+  # site only (crop weight 0; no periods: the years do not enter)
+  - {name: site_only_k6, extra_crops: [], equal_weights: false, k: 6, crop_weight: 0}
+  - {name: site_only_k8, extra_crops: [], equal_weights: false, k: 8, crop_weight: 0}
+  - {name: site_only_k11, extra_crops: [], equal_weights: false, k: 11, crop_weight: 0}
 # the pairs of scenarios compared (map of the changed hexagons, cross table)
 site_strata_comparisons:
+  # number of strata (nested in the Ward tree)
+  - [top_crops_k6, top_crops_k8]
   - [top_crops_k8, top_crops_k11]
+  - [with_potatoes_vegetables_k6, with_potatoes_vegetables_k8]
+  - [with_potatoes_vegetables_k8, with_potatoes_vegetables_k11]
+  # crops: plus potatoes and vegetables
+  - [top_crops_k6, with_potatoes_vegetables_k6]
+  - [top_crops_k8, with_potatoes_vegetables_k8]
   - [top_crops_k11, with_potatoes_vegetables_k11]
+  # crops: site only
+  - [top_crops_k6, site_only_k6]
   - [top_crops_k8, site_only_k8]
+  - [top_crops_k11, site_only_k11]
+  # periods
+  - [top_crops_k6_2017_2020, top_crops_k6_2021_2025]
   - [top_crops_k8_2017_2020, top_crops_k8_2021_2025]
+  - [top_crops_k11_2017_2020, top_crops_k11_2021_2025]
+  - [with_potatoes_vegetables_k6_2017_2020, with_potatoes_vegetables_k6_2021_2025]
+  - [with_potatoes_vegetables_k8_2017_2020, with_potatoes_vegetables_k8_2021_2025]
+  - [with_potatoes_vegetables_k11_2017_2020, with_potatoes_vegetables_k11_2021_2025]
 # bootstrap reclusterings for the stability of the strata
 site_strata_bootstrap: 50
 # sensitivity of the strata: the base scenario recomputed with one choice

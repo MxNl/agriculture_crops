@@ -43,10 +43,17 @@ data-driven regions with expert labels).
     (`site_crops_extra`, modelled in addition) for their high pesticide
     pressure, every crop equally (importance and standardised shares), as
     area weights would leave them about 2 % of the weight;
-  - `site_only_k8`: crop weight 0, the strata from the site alone, to see
+  - `site_only`: crop weight 0, the strata from the site alone, to see
     how much the crop mix shapes them;
-  - `top_crops_k8_2017_2020` and `top_crops_k8_2021_2025`: the crop mix of
-    two periods only (`years`), to check that the strata are stable in time.
+  - periods `_2017_2020` and `_2021_2025`: the crop mix of two periods only
+    (`years`), to check that the strata are stable in time.
+- Scenario matrix (December 2026, 21 scenarios): the crop sets `top_crops`
+  and `with_potatoes_vegetables`, each with k = 6, 8 and 11, each for all
+  years and both periods; `site_only` with k = 6, 8 and 11, without periods
+  (with crop weight 0 the years do not enter the clustering). The first,
+  `top_crops_k8`, is the reference of the colours. Compared
+  (`site_strata_comparisons`, 16 pairs): neighbouring k of a crop set, the
+  crop sets at the same k, and the two periods of each scenario.
 - Per scenario optional `crop_weight` and `years` override
   `site_strata_crop_weight` and the full period.
 - Stability (Hennig 2007, as in `fpc::clusterboot`): the hexagons are
@@ -64,7 +71,8 @@ data-driven regions with expert labels).
   other winter cereals) are read with care.
 - Each scenario has its own number of strata `k`; in December 2026 chosen
   from the silhouette peaks on the v2.1 data: `top_crops` with 8 and 11,
-  `with_potatoes_vegetables` with 11 (site regions: 10).
+  `with_potatoes_vegetables` with 11 (site regions: 10); k = 6 and the
+  remaining combinations added for a complete scenario matrix.
 - Colours: the first scenario has the standard colours; a stratum of
   another scenario gets the colour of the first scenario's stratum it
   overlaps most (Jaccard index), further strata matched to the same one
