@@ -89,6 +89,21 @@ data-driven regions with expert labels).
   from the silhouette peaks on the v2.1 data: `top_crops` with 8 and 11,
   `with_potatoes_vegetables` with 11 (site regions: 10); k = 6 and the
   remaining combinations added for a complete scenario matrix.
+- Whether the data support a scenario's k is marked, not enforced: a k is
+  supported where the mean silhouette is a local peak in k = 4–20 (at least
+  that of both neighbours, `silhouette_peaks()`), i.e. the strata separate
+  better than with one more or one fewer. The k figure circles the peaks
+  and says in its title whether the chosen k is one; the export gives
+  `k_supported`, the peaks and the mean stability per scenario, so the
+  report can grey out or hide the other scenarios. They stay in the matrix
+  as comparisons at the same k; to remove one, delete its entry in
+  `site_strata_scenarios`. On the test sample (100,000 points, v2.0, with
+  elevation) the silhouette curves are flat (neighbouring k differ by
+  ≤ 0.02) and their peaks shift between the periods: 5 of 22 scenarios had
+  a supported k (top_crops 8 and 11, top_crops 11 in 2021–2025, with
+  potatoes and vegetables 11 in 2021–2025, site only 6). Without elevation
+  (ADR 22) the peaks of top_crops moved to 7, 11 and 17, so the marks must
+  be read from the current run.
 - Colours: the first scenario has the standard colours; a stratum of
   another scenario gets the colour of the first scenario's stratum it
   overlaps most (Jaccard index), further strata matched to the same one
@@ -175,5 +190,5 @@ data-driven regions with expert labels).
   `results/strata/strata_map.csv` (scenario x hexagon: stratum, name,
   colour, typical hexagon, stability, the three largest crop shares) and
   `results/strata/strata_scenarios.csv` (button label and settings per
-  scenario). Names and colours come from the same functions as the plots
+  scenario, `k_supported`, the silhouette peaks, the mean stability). Names and colours come from the same functions as the plots
   (`strata_names()`, `scenario_colours()`), so map and plots agree.

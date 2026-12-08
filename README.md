@@ -33,6 +33,6 @@ numbers, names and colours are those of the plots
 |---|---|
 | `results/strata/strata_hexagons.gpkg` | one feature per hexagon of any scenario: `hex` and the polygon in EPSG:4326 (layer `strata_hexagons`) |
 | `results/strata/strata_map.csv` | one row per scenario and hexagon: `scenario`, `hex`, `stratum`, `name`, `colour` (#RRGGBB, matched across scenarios), `medoid` (typical hexagon of the stratum), `stability` (mean Jaccard index in the bootstrap), `crops` (the three largest crop shares of the stratum) |
-| `results/strata/strata_scenarios.csv` | one row per scenario in the order of `site_strata_scenarios`: `scenario`, `label` (for a button), `k`, `crop_weight`, `first_year`, `last_year` |
+| `results/strata/strata_scenarios.csv` | one row per scenario in the order of `site_strata_scenarios`: `scenario`, `label` (for a button), `k`, `crop_weight`, `first_year`, `last_year`, `k_supported` (the k is a local peak of the silhouette), `silhouette_peaks` (all such k in `site_strata_k_range`), `mean_stability` (mean Jaccard index of the strata) |
 
 The CSV files are UTF-8, comma-separated, with a decimal point.

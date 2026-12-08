@@ -46,11 +46,13 @@ prepare_model_data <- function(site_table, site_importance, variables, definitio
   # their joint effect arbitrarily, into opposite curves; per group the
   # property most distinctive on average (site_importance). The non-site
   # drivers (processing and biogas plants, livestock) are left
-  # out: whether the crops follow them or they the crops is not clear
+  # out: whether the crops follow them or they the crops is not clear;
+  # so are the properties of site_model_exclude (proxies such as elevation)
   importance <- arrow::read_parquet(site_importance[1]) |>
     summarise(mean_importance = weighted.mean(importance, weight), .by = variable)
   candidates <- variables |>
-    filter(type == "numeric", name %in% groups$variable, source != "driver") |>
+    filter(type == "numeric", name %in% groups$variable, source != "driver",
+           !name %in% as.character(definitions$site_model_exclude)) |>
     filter(map_lgl(name, \(n) mean(!is.na(table[[n]])) >= 0.5))
   model_groups <- variable_groups(table, candidates, definitions$site_model_redundancy_r,
                                   definitions$site_sample_seed) |>

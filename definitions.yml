@@ -186,6 +186,11 @@ site_model_threads: 4
 # properties correlated more strongly than this (|Spearman r|) enter the
 # models as one (stricter than site_redundancy_r of the descriptive overview)
 site_model_redundancy_r: 0.6
+# properties left out of the models (and so out of the strata features):
+# proxies that stand for several others, e.g. elevation (frost days,
+# radiation, slope, coarse fragments) - left out, the properties it stands
+# for carry its effect instead (ADR 22)
+site_model_exclude: [elevation]
 # crops modelled beside the site_map_crops largest, for the strata scenarios
 # that include them: crops with a high pesticide pressure (DLR class codes:
 # 50 potatoes, 120 vegetables/strawberries)

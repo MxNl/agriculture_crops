@@ -43,6 +43,18 @@ follow.
   predictors: whether the crops follow them or they the crops is not clear.
   Without them the R² of maize falls from 0.32 to 0.29; the other crops
   change little.
+- Properties in `site_model_exclude` are not predictors: elevation, a
+  proxy for several others (Spearman r with frost days 0.77, radiation
+  0.65, slope 0.44; it stood for coarse fragments and valley bottom, with a
+  concurvity of 0.89). With it, elevation was the most important property
+  (mean SHAP share 0.11), which says little about which site conditions
+  matter. On 100,000 real sample points (v2.0) leaving it out changed the
+  cross-validated R² by at most 0.014 (sugar beet: GAM 0.191 to 0.177);
+  the properties it stood for took its share (autumn precipitation, growing
+  degree days, silt, pH, radiation, summer water balance, and valley
+  bottom as the new representative of its group). The strata changed
+  moderately (top_crops_k8: adjusted Rand index 0.67 with the strata with
+  elevation; mean stability 0.56 to 0.64).
 - Each predictor stands for its group: the plots name the group members
   (curve panels: "Frost days (+ Temperature, …)"; importance plot: a note
   below). Checked on 200,000 real sample points: with the stricter grouping
@@ -51,7 +63,10 @@ follow.
   cross-validated R².
 - Diagnostics (`plots/08_site_models/site_models_diagnostics.png`,
   `site_models_residuals.png`): the R² of each fold beside the overall R²
-  (how much it depends on the region held out); the deviance explained by
+  (how much it depends on the region held out), and the R² of the
+  out-of-block predictions summed to hexagons of `site_residual_hex_km2`
+  (100 km², ≥ 20 points; the crop share of a region, the scale of the
+  strata); the deviance explained by
   the GAM; calibration of the out-of-block predictions in ten bins of equal
   arable weight; concurvity of the GAM terms (mgcv "estimate", the
   nonlinear analogue of collinearity; the "worst" case is near 1 for nearly
@@ -84,3 +99,8 @@ follow.
   below 0.6. The residuals cluster (Moran's I 0.3–0.5; sugar beet and
   potatoes 0.65), most for sugar beet and potatoes in their processing
   regions, i.e. drivers outside the site properties.
+- At the scale of the strata the models explain much more: R² of the GAM
+  per hexagon of 100 km² 0.68–0.78 for maize, winter wheat, rapeseed and
+  winter rye, 0.53 for sugar beet, 0.26–0.42 for the others (forest
+  higher). The low R² of single points is mostly the farm's rotation, not
+  missing site properties.

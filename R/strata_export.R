@@ -7,7 +7,9 @@
 # - results/strata/strata_map.csv: scenario x hexagon: stratum, name,
 #   colour, medoid, stability, the three largest crop shares
 # - results/strata/strata_scenarios.csv: per scenario a button label and
-#   its settings (k, crop_weight, first_year, last_year)
+#   its settings (k, crop_weight, first_year, last_year), whether the data
+#   support its k (k_supported: a local peak of the silhouette; the peaks in
+#   silhouette_peaks) and the mean stability of its strata
 
 # colours of the strata of one scenario, in the order of the strata
 # (palette: scenario_colours())
@@ -140,9 +142,15 @@ export_strata_map <- function(site_strata, scenarios, variables, definitions, le
 
   scenario_rows <- map(seq_len(nrow(scenarios)), \(i) {
     sc <- scenarios[i, ]
+    paths <- site_strata[str_detect(site_strata, str_c("/", sc$name, "/"))]
+    path <- \(part) paths[str_detect(paths, str_c("strata_", part, "\\.parquet$"))]
+    peaks <- silhouette_peaks(arrow::read_parquet(path("diagnostics")))
+    stability <- arrow::read_parquet(path("stability"))
     tibble(scenario = sc$name, label = scenario_label(sc, definitions), k = sc$k,
            crop_weight = sc$crop_weight, first_year = sc$years[[1]][1],
-           last_year = sc$years[[1]][2])
+           last_year = sc$years[[1]][2], k_supported = sc$k %in% peaks,
+           silhouette_peaks = str_flatten_comma(peaks),
+           mean_stability = round(mean(stability$jaccard), 2))
   }) |>
     list_rbind()
 

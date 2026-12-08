@@ -3,7 +3,9 @@
 #
 # - plots/08_site_models/site_models_diagnostics.png:
 #   1. R^2 of the spatial cross-validation per crop, overall and per fold
-#      (the spread shows how much it depends on the region held out), GAM
+#      (the spread shows how much it depends on the region held out), and of
+#      the predictions aggregated to hexagons of site_residual_hex_km2 (the
+#      scale of the strata), GAM
 #      and random forest (a much higher forest R^2 points to interactions
 #      the additive GAM misses), and the deviance explained by the GAM
 #   2. calibration: the out-of-block predictions in ten bins of equal
@@ -59,21 +61,48 @@ plot_model_diagnostics <- function(model_files, model_data, variables, definitio
     pivot_longer(c(r2_gam, r2_forest), names_to = "model", values_to = "r2") |>
     mutate(model = factor(model, levels = c("r2_gam", "r2_forest"), labels = names(model_colours)))
 
-  # 1. R^2 overall and per fold
-  plot_r2 <- ggplot(mapping = aes(r2, crop_label, colour = model)) +
+  # out-of-block predictions aggregated to hexagons of site_residual_hex_km2:
+  # the R^2 at the scale of the strata (the shares of a region, not of a
+  # single field, which also depends on the farmer's rotation), and the
+  # residual maps
+  data <- arrow::read_parquet(model_data[1], col_select = c("point", "x", "y"))
+  points <- data |> mutate(hex = point_hexagons(data, states, definitions$site_residual_hex_km2))
+  hex_res <- cv |>
+    left_join(points |> select(point, hex), by = "point") |>
+    filter(!is.na(hex)) |>
+    summarise(points = n(), observed = sum(observed * w), predicted = sum(gam * w),
+              forest = sum(forest * w), w = sum(w), .by = c(value, hex)) |>
+    filter(points >= min_points) |>
+    mutate(residual = (observed - predicted) / w)
+  hex_r2 <- hex_res |>
+    summarise(r2_gam = weighted_r2(observed / w, predicted / w, w),
+              r2_forest = weighted_r2(observed / w, forest / w, w), .by = value)
+  levels_r2 <- c("Sample points, all folds", "Sample points, each fold",
+                 str_glue("Hexagons of {definitions$site_residual_hex_km2} km\u00B2"))
+
+  # 1. R^2 overall and per fold, and of the hexagons
+  r2_points <- bind_rows(
+    model_long(performance) |> mutate(level = levels_r2[1]),
+    model_long(folds) |> mutate(level = levels_r2[2]),
+    model_long(hex_r2) |> mutate(level = levels_r2[3])
+  ) |>
+    mutate(level = factor(level, levels = levels_r2)) |>
+    left_join(crops |> select(value, crop_label), by = "value")
+  plot_r2 <- ggplot(r2_points, aes(r2, crop_label, colour = model, shape = level, size = level,
+                                   alpha = level)) +
     geom_vline(xintercept = 0, colour = "grey60") +
-    geom_point(data = model_long(folds) |> left_join(crops |> select(value, crop_label),
-                                                      by = "value"),
-               position = position_dodge(width = 0.6), size = 1.2, alpha = 0.45) +
-    geom_point(data = model_long(performance) |> left_join(crops |> select(value, crop_label),
-                                                            by = "value"),
-               position = position_dodge(width = 0.6), size = 3.2, shape = 18) +
+    geom_point(position = position_dodge(width = 0.6), stroke = 1) +
+    scale_shape_manual(values = c(18, 16, 1), name = NULL) +
+    scale_size_manual(values = c(3.2, 1.2, 2.6), name = NULL) +
+    scale_alpha_manual(values = c(1, 0.45, 1), name = NULL) +
     scale_colour_manual(values = model_colours, name = NULL) +
-    scale_x_continuous(limits = c(min(0, min(model_long(folds)$r2)), NA)) +
-    labs(x = "R\u00B2 on the held-out blocks (large: all folds, small: each fold)", y = NULL,
+    scale_x_continuous(limits = c(min(0, min(r2_points$r2)), 1)) +
+    guides(colour = guide_legend(order = 1), shape = guide_legend(order = 2),
+           size = guide_legend(order = 2), alpha = guide_legend(order = 2)) +
+    labs(x = "R\u00B2 on the held-out blocks", y = NULL,
          title = "How well the models predict the crops") +
     theme_charts() +
-    theme(axis.text.y.left = element_crops, legend.position = "top",
+    theme(axis.text.y.left = element_crops, legend.position = "top", legend.box = "vertical",
           plot.title = element_text(size = rel(0.9)))
 
   # 2. calibration: ten bins of the predictions with equal arable weight
@@ -131,7 +160,10 @@ plot_model_diagnostics <- function(model_files, model_data, variables, definitio
         "{scales::label_comma()(definitions$site_model_n)} random arable sample points; spatial ",
         "cross-validation with {definitions$site_model_folds} folds of ",
         "{definitions$site_model_block_km} km blocks (each block predicted by models fitted ",
-        "without it). A forest R\u00B2 well above the GAM's points to interactions the additive ",
+        "without it). R\u00B2 of the sample points (a single field's share of years, which also ",
+        "follows the farm's rotation) and of the hexagons of ",
+        "{definitions$site_residual_hex_km2} km\u00B2 (the crop share of a region, the scale of ",
+        "the strata). A forest R\u00B2 well above the GAM's points to interactions the additive ",
         "GAM misses; a wide spread of the folds to regions the models transfer poorly to. ",
         "Concurvity (mgcv, \"estimate\") > 0.8: the curve of the property is not well ",
         "separated from the others."
@@ -142,16 +174,7 @@ plot_model_diagnostics <- function(model_files, model_data, variables, definitio
   save_plot("plots/08_site_models/site_models_diagnostics.png", plot_diagnostics, width = 20,
             height = 16, dpi = 300, bg = "white")
 
-  # 4. residual maps: observed / predicted share per hexagon
-  data <- arrow::read_parquet(model_data[1], col_select = c("point", "x", "y"))
-  points <- data |> mutate(hex = point_hexagons(data, states, definitions$site_residual_hex_km2))
-  hex_res <- cv |>
-    left_join(points |> select(point, hex), by = "point") |>
-    filter(!is.na(hex)) |>
-    summarise(points = n(), observed = sum(observed * w), predicted = sum(gam * w),
-              w = sum(w), .by = c(value, hex)) |>
-    filter(points >= min_points) |>
-    mutate(residual = (observed - predicted) / w)
+  # 4. residual maps
   # the difference relative to the crop's national share: comparable between
   # common and rare crops (a ratio of observed to predicted explodes where a
   # rare crop is predicted near 0)
@@ -170,8 +193,10 @@ plot_model_diagnostics <- function(model_files, model_data, variables, definitio
     select(value, moran)
   labels <- crops |>
     left_join(moran, by = "value") |>
+    left_join(hex_r2 |> select(value, hex_gam = r2_gam), by = "value") |>
     transmute(value, label = fct_inorder(str_c(
-      class, "\nR\u00B2 ", scales::label_number(accuracy = 0.01)(r2_gam), ", Moran's I ",
+      class, "\nR\u00B2 points ", scales::label_number(accuracy = 0.01)(r2_gam), ", hexagons ",
+      scales::label_number(accuracy = 0.01)(hex_gam), "\nMoran's I ",
       scales::label_number(accuracy = 0.01)(moran)
     )))
   d <- hex_res |>

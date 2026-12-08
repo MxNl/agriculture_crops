@@ -240,7 +240,7 @@ list(
   # models of the crop locations (R/site_models.R): one branch per crop
   tar_target(settings_site_models, pick_settings(definitions, c(
     "years", "site_sample_seed", "site_map_crops", "site_crops_extra", "site_model_n", "site_model_block_km",
-    "site_model_folds", "site_model_threads", "site_model_redundancy_r"
+    "site_model_folds", "site_model_threads", "site_model_redundancy_r", "site_model_exclude"
   ))),
   tar_target(
     model_data,

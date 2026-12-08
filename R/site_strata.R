@@ -26,7 +26,8 @@
 #   1 - site_strata_crop_weight and site_strata_crop_weight
 # - Ward clustering (nested: neighbouring strata in the tree can be merged);
 #   site_strata_k strata, with the silhouette and the explained variance of
-#   site_strata_k_range as a diagnostic
+#   site_strata_k_range as a diagnostic; a k at a local peak of the
+#   silhouette is marked as supported by the data (silhouette_peaks())
 #
 # - results/strata/<scenario>/strata_hexagons.parquet: hexagon, stratum,
 #   arable weight, mean sand content, share of sandy points, texture class
@@ -110,6 +111,19 @@ silhouette_widths <- function(d, cl) {
 }
 
 mean_silhouette <- function(d, cl) mean(silhouette_widths(d, cl))
+
+# is the chosen k supported by the data? the k in site_strata_k_range whose
+# mean silhouette is a local peak (at least that of both neighbours, so not
+# the ends of the range): there the strata separate better than with one
+# more or one fewer; a k off a peak was set for the scenario matrix (the same
+# k across scenarios), not because the data suggest it (ADR 24)
+silhouette_peaks <- function(diagnostics) {
+  d <- arrange(diagnostics, k)
+  s <- d$silhouette
+  n <- length(s)
+  peak <- c(FALSE, s[-c(1, n)] >= s[-c(n - 1, n)] & s[-c(1, n)] >= s[-c(1, 2)], FALSE)
+  d$k[peak]
+}
 
 # the feature matrix of the hexagons of a scenario: per hexagon the site
 # scores (weighted by importance, or equally with equal_predictors) and the
@@ -467,18 +481,27 @@ plot_site_strata <- function(site_strata, scenario, palette, variables, definiti
     summarise(area = sum(area), .by = stratum) |>
     arrange(desc(area)) |>
     mutate(n = row_number(), covered = cumsum(area) / sum(area))
+  peaks <- silhouette_peaks(diagnostics)
+  supported <- k %in% peaks
   plot_k <- diagnostics |>
+    mutate(peak = k %in% peaks) |>
     pivot_longer(c(silhouette, explained), names_to = "measure") |>
     mutate(measure = factor(measure, levels = c("silhouette", "explained"), labels = c(
-      "Mean silhouette width", "Share of the variance between the strata"
-    ))) |>
+      "Mean silhouette width (open: local peak)", "Share of the variance between the strata"
+    )), peak = peak & measure == levels(measure)[1]) |>
     ggplot(aes(k, value)) +
     geom_line(colour = "grey40") +
     geom_point(aes(colour = chosen), size = 2.5, show.legend = FALSE) +
+    geom_point(data = \(d) filter(d, peak), shape = 1, size = 5, stroke = 0.9,
+               colour = definitions$specialty_colour) +
     scale_colour_manual(values = c(`FALSE` = "grey40", `TRUE` = definitions$specialty_colour)) +
     scale_x_continuous(breaks = diagnostics$k) +
     facet_wrap(~measure, ncol = 1, scales = "free_y") +
-    labs(x = "Number of strata k", y = NULL, title = "Separation of the strata") +
+    labs(x = "Number of strata k", y = NULL, title = if (supported) {
+      str_glue("Separation of the strata (k = {k}: a peak)")
+    } else {
+      str_glue("Separation of the strata (k = {k}: no peak)")
+    }) +
     theme_charts()
   n_80 <- coverage$n[which(coverage$covered >= 0.8)[1]]
   plot_coverage <- coverage |>
@@ -509,7 +532,10 @@ plot_site_strata <- function(site_strata, scenario, palette, variables, definiti
     plot_annotation(
       title = str_glue("How many strata? ({scenario$name})"),
       subtitle = str_glue(
-        "Left: Ward clustering with k strata; the chosen k ({k}) is marked. Middle: within the ",
+        "Left: Ward clustering with k strata; the chosen k ({k}) is marked, circled: the k at ",
+        "a local peak of the silhouette ({str_flatten_comma(peaks)}), where the strata separate ",
+        "better than with one more or fewer; a k off a peak is a setting of the scenario ",
+        "matrix, not suggested by the data. Middle: within the ",
         "chosen {k} strata, the share of the top crops' area in the largest of them (its x axis ",
         "counts strata of this partition, not k); dashed: 80%. Right: how ",
         "often each stratum reappears when the hexagons are resampled ",
