@@ -19,8 +19,9 @@ The methods are documented as architecture decision records in
 - `plots/`: the figures, in numbered folders by topic (ADR 25), from
   `01_crop_maps` to `09_strata`
 - `results/`: tables and rasters of the analyses, e.g. the site table,
-  the models (`results/models/`) and the strata per scenario
-  (`results/strata/<scenario>/`)
+  the models (`results/models/`), the strata per scenario
+  (`results/strata/<scenario>/`) and their sensitivity to the choices of the
+  method (`results/strata/sensitivity/`)
 
 ### Strata for the interactive map of the Quarto report
 

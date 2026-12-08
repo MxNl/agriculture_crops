@@ -221,6 +221,21 @@ site_strata_comparisons:
   - [top_crops_k8_2017_2020, top_crops_k8_2021_2025]
 # bootstrap reclusterings for the stability of the strata
 site_strata_bootstrap: 50
+# sensitivity of the strata: the base scenario recomputed with one choice
+# changed at a time: weight of the crop mix (crop_weight), every site
+# property weighted equally (equal_predictors), hexagon size (hex_km2), a
+# share of the sample points (sample_share), k-means instead of Ward
+# (method: kmeans); optional label
+site_strata_sensitivity:
+  base: top_crops_k8
+  variants:
+    - {name: crop_weight_0.3, crop_weight: 0.3}
+    - {name: crop_weight_0.7, crop_weight: 0.7}
+    - {name: equal_predictors, equal_predictors: true}
+    - {name: hexagons_50, hex_km2: 50}
+    - {name: hexagons_200, hex_km2: 200}
+    - {name: half_points, sample_share: 0.5}
+    - {name: kmeans, method: kmeans}
 # soil-climate regions of the JKI (Boden-Klima-Raeume, Rossberg et al. 2007)
 # for the comparison with the strata: whether to compare (false while the
 # map is not on the fileshare; the JKI geoportal answered HTTP 503 in

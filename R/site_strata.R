@@ -38,6 +38,8 @@
 # - results/strata/<scenario>/strata_medoids.parquet: per stratum the
 #   typical hexagon (closest to the stratum's mean) and the mean distance
 #   of the stratum's hexagons to its mean (homogeneity)
+# - results/strata/<scenario>/strata_features.parquet: the feature matrix of
+#   the clustering per hexagon (site:<property>, crop:<value>)
 
 # the scenarios of definitions.yml as a table (name, extra_crops,
 # equal_weights, k, crop_weight, years), one row per branch
@@ -80,8 +82,8 @@ strata_stability <- function(x, stratum, k, n_boot, seed) {
          dissolved = colMeans(boot < 0.5, na.rm = TRUE))
 }
 
-# mean silhouette width of a clustering from a distance matrix
-mean_silhouette <- function(d, cl) {
+# silhouette width of each unit of a clustering from a distance matrix
+silhouette_widths <- function(d, cl) {
   k <- max(cl)
   member <- outer(cl, seq_len(k), `==`)
   counts <- colSums(member)
@@ -91,17 +93,22 @@ mean_silhouette <- function(d, cl) {
   other <- apply(mean_d, 1, min)
   s <- (other - own) / pmax(own, other)
   s[counts[cl] == 1] <- 0
-  mean(s)
+  s
 }
 
-compute_site_strata <- function(site_table, model_data, model_files, scenario, definitions,
-                                legend_file, states) {
-  use_context(definitions, legend_file, states)
-  table <- arrow::read_parquet(site_table)
-  # the crop mix of the scenario's years only
-  years_scenario <- seq(scenario$years[[1]][1], scenario$years[[1]][2])
-  table <- table |>
-    select(!(starts_with("crop_") & !any_of(str_c("crop_", years_scenario))))
+mean_silhouette <- function(d, cl) mean(silhouette_widths(d, cl))
+
+# the feature matrix of the hexagons of a scenario: per hexagon the site
+# scores (weighted by importance, or equally with equal_predictors) and the
+# crop shares, both blocks scaled to the same total variance and weighted by
+# the crop weight. table: the site table, restricted to the scenario's years.
+# Returns the hexagons (hex, points, base, site means, crop shares), the
+# matrix x (columns "site:<property>", "crop:<value>"), the predictor
+# weights, and the hexagon of each arable point (point_hex, NA: none)
+strata_features <- function(table, model_data, model_files, scenario, definitions, states,
+                            hex_km2 = definitions$site_strata_hex_km2,
+                            min_points = definitions$site_strata_min_points,
+                            equal_predictors = FALSE) {
   weights <- site_weights(table)
   arable <- weights$base > 0
   base <- weights$base[arable]
@@ -127,6 +134,7 @@ compute_site_strata <- function(site_table, model_data, model_files, scenario, d
     filter(variable %in% predictors) |>
     left_join(tibble(value = crops, area = if (equal) 1 else area), by = "value") |>
     summarise(weight = weighted.mean(share, area, na.rm = TRUE), .by = variable)
+  if (equal_predictors) importance$weight <- 1
 
   # site scores of the arable points
   scores <- map(importance$variable, \(n) {
@@ -137,7 +145,7 @@ compute_site_strata <- function(site_table, model_data, model_files, scenario, d
     as_tibble()
 
   # hexagon means of the scores and crop shares
-  hex <- point_hexagons(table[arable, ], states, definitions$site_strata_hex_km2)
+  hex <- point_hexagons(table[arable, ], states, hex_km2)
   crop_cols <- set_names(map(as.character(crops), \(v) weights$crops[[v]][arable]),
                          str_c("crop_", crops))
   hexagons <- bind_cols(tibble(hex = hex, base = base), scores, as_tibble(crop_cols)) |>
@@ -149,7 +157,7 @@ compute_site_strata <- function(site_table, model_data, model_files, scenario, d
       base = sum(base),
       .by = hex
     ) |>
-    filter(points >= definitions$site_strata_min_points)
+    filter(points >= min_points)
 
   # feature matrix: both blocks scaled to the same total variance
   site <- scale(as.matrix(hexagons[importance$variable])) %*%
@@ -161,6 +169,39 @@ compute_site_strata <- function(site_table, model_data, model_files, scenario, d
   block <- \(m) m / sqrt(sum(apply(m, 2, var)))
   alpha <- scenario$crop_weight
   x <- cbind(sqrt(1 - alpha) * block(site), sqrt(alpha) * block(mix))
+  # (a crop weight of 0: the crop block is 0 and adds nothing)
+  x[!is.finite(x)] <- 0
+  colnames(x) <- c(str_c("site:", importance$variable), str_c("crop:", crops))
+  list(hexagons = hexagons, x = x, importance = importance,
+       point_hex = if_else(hex %in% hexagons$hex, hex, NA_integer_), arable = arable,
+       base = base)
+}
+
+# strata of the feature matrix x: Ward clustering (or k-means) into k
+# strata, numbered by arable weight w (1 = largest)
+strata_cluster <- function(x, k, w, method = "ward", seed = 1) {
+  cl <- if (method == "kmeans") {
+    set.seed(seed)
+    kmeans(x, k, nstart = 50, iter.max = 100)$cluster
+  } else {
+    cutree(hclust(dist(x), method = "ward.D2"), k)
+  }
+  sizes <- tapply(w, cl, sum)
+  as.integer(rank(-sizes, ties.method = "first")[as.character(cl)])
+}
+
+compute_site_strata <- function(site_table, model_data, model_files, scenario, definitions,
+                                legend_file, states) {
+  use_context(definitions, legend_file, states)
+  table <- arrow::read_parquet(site_table)
+  # the crop mix of the scenario's years only
+  years_scenario <- seq(scenario$years[[1]][1], scenario$years[[1]][2])
+  table <- table |>
+    select(!(starts_with("crop_") & !any_of(str_c("crop_", years_scenario))))
+  features <- strata_features(table, model_data, model_files, scenario, definitions, states)
+  hexagons <- features$hexagons
+  importance <- features$importance
+  x <- features$x
 
   tree <- hclust(dist(x), method = "ward.D2")
   d <- as.matrix(dist(x))
@@ -175,9 +216,7 @@ compute_site_strata <- function(site_table, model_data, model_files, scenario, d
     mutate(chosen = k == scenario$k)
 
   # strata numbered by arable area (1 = largest)
-  cl <- cutree(tree, scenario$k)
-  sizes <- tapply(hexagons$base, cl, sum)
-  hexagons$stratum <- as.integer(rank(-sizes, ties.method = "first")[cl])
+  hexagons$stratum <- strata_cluster(x, scenario$k, hexagons$base)
 
   stability <- strata_stability(x, hexagons$stratum, scenario$k, definitions$site_strata_bootstrap,
                                 definitions$site_sample_seed)
@@ -211,7 +250,7 @@ compute_site_strata <- function(site_table, model_data, model_files, scenario, d
   dir_out <- file.path("results/strata", scenario$name)
   dir.create(dir_out, showWarnings = FALSE, recursive = TRUE)
   paths <- file.path(dir_out, str_c("strata_", c("hexagons", "profiles", "crops", "diagnostics",
-                                                 "stability", "medoids"),
+                                                 "stability", "medoids", "features"),
                                     ".parquet"))
   arrow::write_parquet(hexagons |> select(hex, stratum, points, base), paths[1])
   arrow::write_parquet(profiles, paths[2])
@@ -219,6 +258,7 @@ compute_site_strata <- function(site_table, model_data, model_files, scenario, d
   arrow::write_parquet(diagnostics, paths[4])
   arrow::write_parquet(stability, paths[5])
   arrow::write_parquet(medoids, paths[6])
+  arrow::write_parquet(bind_cols(tibble(hex = hexagons$hex), as_tibble(x)), paths[7])
   paths
 }
 

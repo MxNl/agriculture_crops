@@ -16,6 +16,11 @@
 #   to site_model_folds folds; R^2 of the shares on the held-out blocks
 #
 # - results/models/model_data.parquet; results/models/crop_<value>.rds per crop
+#   (performance, importance, response curves, R^2 per fold, concurvity,
+#   the out-of-block predictions of the cross-validation)
+#
+# Diagnostics (R/site_model_diagnostics.R): R^2 per fold, calibration,
+# concurvity, maps of the residuals
 
 # model data --------------------------------------------------------------------------
 
@@ -193,7 +198,8 @@ fit_crop_models <- function(model_data, crop, definitions) {
     forest <- fit_forest(data[train, ], crop_col, predictors, threads)
     tibble(
       fold = k,
-      gam = predict(gam, test, type = "response"),
+      point = test$point,
+      gam = as.numeric(predict(gam, test, type = "response")),
       forest = predict(forest, as.data.frame(test[predictors]))$predictions,
       observed = share[!train], w = test$arable_years
     )
@@ -204,10 +210,26 @@ fit_crop_models <- function(model_data, crop, definitions) {
     r2_gam = weighted_r2(cv$observed, cv$gam, cv$w),
     r2_forest = weighted_r2(cv$observed, cv$forest, cv$w)
   )
+  folds <- cv |>
+    summarise(r2_gam = weighted_r2(observed, gam, w), r2_forest = weighted_r2(observed, forest, w),
+              .by = fold) |>
+    mutate(value = crop)
 
   # final models on all points
   gam <- fit_gam(data, crop_col, numeric, categorical, threads)
   forest <- fit_forest(data, crop_col, predictors, threads, importance = "permutation")
+  performance$deviance_explained <- 1 - gam$deviance / gam$null.deviance
+  # concurvity (the nonlinear analogue of collinearity): per term the share
+  # of it that the other terms can reproduce (mgcv's "estimate", from the
+  # fitted curves; the "worst" case is near 1 for nearly every term with the
+  # categorical random effects); > 0.8: the curve is not well identified
+  concurvity <- tryCatch(
+    mgcv::concurvity(gam, full = TRUE)["estimate", ],
+    error = \(e) set_names(rep(NA_real_, length(gam$smooth)), map_chr(gam$smooth, "label"))
+  )
+  concurvity <- tibble(value = crop, variable = str_remove_all(names(concurvity), "^s\\(|\\)$"),
+                       concurvity = as.numeric(concurvity)) |>
+    filter(variable != "para")
 
   # GAM SHAP values: the centred terms (link scale); a categorical property
   # is one term
@@ -243,7 +265,10 @@ fit_crop_models <- function(model_data, crop, definitions) {
 
   path <- str_glue("results/models/crop_{crop}.rds")
   saveRDS(list(performance = performance, importance = importance, curves = curves,
-               national = weighted.mean(share, data$arable_years)), path)
+               national = weighted.mean(share, data$arable_years), folds = folds,
+               concurvity = concurvity,
+               # out-of-block predictions of the cross-validation, per point
+               cv = cv |> select(point, fold, observed, w, gam, forest)), path)
   message(str_glue("{format(Sys.time(), '%H:%M')} models of crop {crop}: ",
                    "R2 GAM {round(performance$r2_gam, 2)}, forest {round(performance$r2_forest, 2)}"))
   path

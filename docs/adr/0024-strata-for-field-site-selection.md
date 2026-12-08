@@ -2,7 +2,8 @@
 
 - Status: accepted
 - Date: 2026-12-07
-- Code: `R/site_strata.R`, `R/site_strata_compare.R`, `R/strata_export.R`
+- Code: `R/site_strata.R`, `R/site_strata_compare.R`, `R/strata_export.R`,
+  `R/site_strata_structure.R`, `R/site_strata_sensitivity.R`
 
 ## Context
 
@@ -70,6 +71,23 @@ data-driven regions with expert labels).
   (splits) lighter and darker shades, strata without a counterpart
   (Jaccard < 0.15) colours of their own. Similar strata thus look alike
   across the maps, and the nesting of 8 and 11 strata is visible.
+- Structure of the strata of each scenario
+  (`plots/09_strata/site_strata_structure_<scenario>.png`), in the feature
+  space of the clustering (saved as `strata_features.parquet`): the Ward
+  tree above the chosen k, the distances between the stratum centres and
+  the spread within, the hexagons on the first two principal components,
+  the silhouette widths per stratum, and each feature's share of the
+  variance between the strata. Neighbours that merge low in the tree, with
+  close centres and many negative silhouettes, are candidates for merging.
+- Sensitivity (`site_strata_sensitivity`, target `strata_sensitivity`,
+  `plots/09_strata/site_strata_sensitivity.png`): the base scenario
+  recomputed with one choice changed at a time (crop weight 0.3 and 0.7,
+  site properties weighted equally, hexagons of 50 and 200 km², half of the
+  sample points, k-means instead of Ward), compared with the base on the
+  arable sample points (each with the stratum of its hexagon, so hexagon
+  sizes can be compared): adjusted Rand index and, per base stratum, the
+  Jaccard index of its best match, beside the bootstrap stability as the
+  reference for the change from resampling alone.
 - Comparisons (`plots/09_strata/site_strata_scenarios_<a>_vs_<b>.png` for
   the pairs in `site_strata_comparisons`,
   `plots/09_strata/site_strata_bkr_<scenario>.png` when `bkr_compare`): agreement of two partitions of
@@ -103,6 +121,21 @@ data-driven regions with expert labels).
   and sugar-beet strata (0.40–0.45) are not: they are close to each other
   and trade hexagons. The strata are thus a basis for the expert labelling
   rather than fixed units; unstable neighbours are candidates for merging.
+- Sensitivity (200,000 real points, v2.0, base `top_crops_k8`): adjusted
+  Rand index 0.41–0.56 for every change, about as much change as the
+  bootstrap alone; the largest change from small hexagons (50 km²: 0.41,
+  fewer points per hexagon) and from equal predictor weights (0.43). The
+  maize stratum of the northwest (Jaccard 0.75–0.94) and the rye stratum of
+  the northeast (0.53–0.82) hold in every variant; the loess and sugar-beet
+  strata (0.22–0.66) and the two upland strata (0.34–0.63) shift. The strata
+  are thus robust in their core regions and uncertain at the boundaries
+  between similar strata, which supports labelling and merging by experts
+  over a fixed partition.
+- Structure (`top_crops_k8`): the strata hold 54 % of the variance, mean
+  silhouette 0.16; maize, winter rye and winter wheat shares, elevation,
+  silt and pH separate them most; strata 1 and 3 (cooler rapeseed and
+  winter-cereal regions) and the sugar-beet strata 6 and 7 merge lowest in
+  the tree.
 - Time: 2017–2020 against 2021–2025 gives an adjusted Rand index of 0.56;
   most strata keep 77–93 % of their area, two split between two strata of
   the other period.

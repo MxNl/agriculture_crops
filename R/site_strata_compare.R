@@ -54,27 +54,12 @@ scenario_colours <- function(site_strata, scenarios) {
   base <- hexagons |> filter(scenario == scenarios$name[1])
   k_base <- max(base$stratum)
   colours <- strata_colours(max(12, k_base))
-  spare <- colours[-seq_len(k_base)]
-  shade <- \(colour, i) {
-    if (i == 1) return(colour)
-    amount <- 25 * ceiling((i - 1) / 2)
-    if (i %% 2 == 0) scales::col_lighter(colour, amount) else scales::col_darker(colour, amount)
-  }
   others <- map(scenarios$name[-1], \(name) {
     d <- hexagons |>
       filter(scenario == name) |>
       inner_join(base |> select(hex, base_stratum = stratum), by = "hex")
-    best_jaccard(d$stratum, d$base_stratum, d$base) |>
-      transmute(scenario = name, stratum = as.integer(class), base_stratum = as.integer(match),
-                jaccard) |>
-      arrange(desc(jaccard)) |>
-      mutate(rank = row_number(), .by = base_stratum) |>
-      mutate(new = jaccard < 0.15, spare_i = cumsum(new)) |>
-      mutate(colour = if_else(
-        new,
-        spare[pmin(pmax(spare_i, 1), length(spare))],
-        map2_chr(colours[base_stratum], rank, shade)
-      ))
+    matched_colours(d$stratum, d$base_stratum, d$base, colours, k_base) |>
+      mutate(scenario = name)
   }) |>
     list_rbind()
   first <- tibble(scenario = scenarios$name[1], stratum = seq_len(k_base),
@@ -82,6 +67,32 @@ scenario_colours <- function(site_strata, scenarios) {
   # (a single scenario: no others to match)
   if (nrow(others) == 0) return(first)
   bind_rows(first, others |> select(scenario, stratum, colour))
+}
+
+# colours of the strata of a partition matched to a base partition (both
+# per unit, with weights w): the colour of the base stratum it overlaps most
+# (Jaccard index), further strata matched to the same one (splits) lighter
+# and darker shades, strata without a counterpart (Jaccard < 0.15) the
+# spare colours after the k_base base colours
+matched_colours <- function(stratum, base_stratum, w, colours, k_base) {
+  spare <- colours[-seq_len(k_base)]
+  shade <- \(colour, i) {
+    if (i == 1) return(colour)
+    amount <- 25 * ceiling((i - 1) / 2)
+    if (i %% 2 == 0) scales::col_lighter(colour, amount) else scales::col_darker(colour, amount)
+  }
+  best_jaccard(stratum, base_stratum, w) |>
+    transmute(stratum = as.integer(class), base_stratum = as.integer(match), jaccard) |>
+    arrange(desc(jaccard)) |>
+    mutate(rank = row_number(), .by = base_stratum) |>
+    mutate(new = jaccard < 0.15, spare_i = cumsum(new)) |>
+    mutate(colour = if_else(
+      new,
+      spare[pmin(pmax(spare_i, 1), length(spare))],
+      map2_chr(colours[base_stratum], rank, shade)
+    )) |>
+    arrange(stratum) |>
+    select(stratum, base_stratum, jaccard, colour)
 }
 
 # the hexagons of each scenario (paths of target site_strata)

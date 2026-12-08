@@ -259,6 +259,12 @@ list(
     plot_site_models(model_crop, model_data, site_registry, definitions, legend_file, crop_accuracy),
     format = "file"
   ),
+  # diagnostics of the models (R/site_model_diagnostics.R)
+  tar_target(
+    plots_model_diagnostics,
+    plot_model_diagnostics(model_crop, model_data, site_registry, definitions, legend_file, states),
+    format = "file"
+  ),
   # strata for the field-site selection (R/site_strata.R), one branch per
   # scenario, and their comparisons (R/site_strata_compare.R)
   tar_target(settings_site_strata, pick_settings(definitions, c(
@@ -278,6 +284,29 @@ list(
     plots_site_strata,
     plot_all_site_strata(site_strata, strata_scenarios, site_registry, definitions, legend_file,
                          states, crop_accuracy),
+    format = "file"
+  ),
+  # how the strata relate to each other (R/site_strata_structure.R)
+  tar_target(
+    plots_strata_structure,
+    plot_strata_structure(site_strata, strata_scenarios, site_registry, definitions, legend_file,
+                          states),
+    format = "file"
+  ),
+  # sensitivity of the strata to the choices of the method
+  # (R/site_strata_sensitivity.R)
+  tar_target(settings_strata_sensitivity, pick_settings(definitions, "site_strata_sensitivity")),
+  tar_target(
+    strata_sensitivity,
+    compute_strata_sensitivity(site_table, model_data, model_crop, site_strata, strata_scenarios,
+                               settings_site_strata, settings_strata_sensitivity, legend_file,
+                               states),
+    format = "file"
+  ),
+  tar_target(
+    plots_strata_sensitivity,
+    plot_strata_sensitivity(strata_sensitivity, site_strata, strata_scenarios, site_registry,
+                            definitions, legend_file, states),
     format = "file"
   ),
   # the strata of all scenarios for the interactive map of the Quarto report
