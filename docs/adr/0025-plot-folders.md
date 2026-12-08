@@ -2,7 +2,8 @@
 
 - Status: accepted
 - Date: 2026-12-07
-- Code: all `R/plot_*.R` and `R/site_*.R`, `save_plot()` in `R/functions.R`
+- Code: all `R/plot_*.R` and `R/site_*.R`, `save_plot()` in `R/functions.R`,
+  `fixed_legend()` in `R/strata_export.R`
 
 ## Context
 
@@ -34,3 +35,9 @@ analysis, from the crops to the strata:
 - Figures of an earlier run in the flat `plots/` folder are no longer
   targets; they can be removed (`tar_prune()` does not delete them).
 - A new topic gets the next number.
+- Maps compared side by side (strata of the scenarios, site regions of
+  several k; e.g. in the Quarto report) have a fixed size and position: the
+  legend is a plot of its own with room for 12 strata or regions, and the
+  map and the charts beside it are fixed cells, so neither the number of
+  strata nor the length of the labels on the right moves the map. Checked
+  in pixels on the six strata scenarios and the regions with k = 6 and 10.

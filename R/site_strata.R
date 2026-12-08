@@ -321,11 +321,13 @@ plot_site_strata <- function(site_strata, scenario, palette, variables, definiti
     # the typical hexagon of each stratum
     geom_sf(data = hex_sf |> filter(hex %in% medoids$hex), fill = NA, colour = "black",
             linewidth = 0.6) +
-    scale_fill_manual(values = colours, labels = strata$label, name = NULL) +
+    scale_fill_manual(values = colours, guide = "none") +
     coord_sf(datum = NA) +
-    guides(fill = guide_legend(ncol = 1)) +
-    theme_maps() +
-    theme(legend.position = "bottom", legend.text = element_text(size = rel(0.75)))
+    theme_maps()
+  # the legend with room for 12 strata: the map keeps its size and position
+  # whatever the number of strata (scenarios compared side by side)
+  plot_map <- plot_map / fixed_legend(colours, strata$label) +
+    plot_layout(heights = c(3.2, 1))
 
   axis_strata <- marquee::element_marquee(
     hjust = 0.5, style = marquee::classic_style(align = "center", margin = marquee::trbl(0))
@@ -363,7 +365,10 @@ plot_site_strata <- function(site_strata, scenario, palette, variables, definiti
     theme(panel.grid = element_blank(), axis.text.x.top = axis_strata,
           axis.text.y.left = element_crops, plot.title = element_text(size = rel(0.9)))
 
-  plot_strata <- (plot_map | (plot_site / plot_crops + plot_layout(heights = c(1.4, 1)))) +
+  # both columns as fixed cells: the width of the labels on the right (e.g.
+  # longer crop names) does not move the map
+  plot_strata <- (wrap_elements(full = plot_map) |
+                    wrap_elements(full = plot_site / plot_crops + plot_layout(heights = c(1.4, 1)))) +
     plot_layout(widths = c(1.1, 1)) +
     plot_annotation(
       title = str_glue("Strata of the arable land: similar site and crop mix ({scenario$name})"),
@@ -401,15 +406,20 @@ plot_site_strata <- function(site_strata, scenario, palette, variables, definiti
     facet_wrap(~measure, ncol = 1, scales = "free_y") +
     labs(x = "Number of strata k", y = NULL, title = "Separation of the strata") +
     theme_charts()
+  n_80 <- coverage$n[which(coverage$covered >= 0.8)[1]]
   plot_coverage <- coverage |>
     ggplot(aes(n, covered)) +
     geom_hline(yintercept = 0.8, linetype = "dashed", colour = "grey50") +
+    annotate("segment", x = n_80, xend = n_80, y = 0, yend = 0.8, linetype = "dashed",
+             colour = "grey50") +
+    annotate("label", x = n_80, y = 0.4, label = str_glue("{n_80} of the {k} strata\ncover 80%"),
+             size = 3.4, family = plot_font, linewidth = 0, fill = "white") +
     geom_step(colour = "grey30") +
     geom_point(colour = definitions$specialty_colour) +
     scale_x_continuous(breaks = coverage$n) +
     scale_y_continuous(labels = scales::label_percent(), limits = c(0, 1)) +
-    labs(x = "Number of strata (largest first)", y = NULL,
-         title = "Share of the top crops' area covered") +
+    labs(x = str_glue("Strata of the chosen {k}, largest first (not the number k)"), y = NULL,
+         title = str_glue("Within the chosen {k} strata: the top crops' area covered")) +
     theme_charts()
   plot_stability <- stability |>
     ggplot(aes(jaccard, factor(stratum, levels = rev(seq_len(k))))) +
@@ -425,8 +435,9 @@ plot_site_strata <- function(site_strata, scenario, palette, variables, definiti
     plot_annotation(
       title = str_glue("How many strata? ({scenario$name})"),
       subtitle = str_glue(
-        "Left: Ward clustering with k strata; the chosen k ({k}) is marked. Middle: the ",
-        "share of the area of the top crops in the largest strata; dashed: 80%. Right: how ",
+        "Left: Ward clustering with k strata; the chosen k ({k}) is marked. Middle: within the ",
+        "chosen {k} strata, the share of the top crops' area in the largest of them (its x axis ",
+        "counts strata of this partition, not k); dashed: 80%. Right: how ",
         "often each stratum reappears when the hexagons are resampled ",
         "({definitions$site_strata_bootstrap} times; Hennig 2007)."
       ),

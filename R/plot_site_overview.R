@@ -322,12 +322,13 @@ plot_site_overview <- function(site_importance, site_profiles, site_regions, var
       ggplot(aes(x, y, fill = factor(region))) +
       geom_raster(na.rm = TRUE) +
       geom_borders() +
-      scale_fill_manual(values = region_colours, breaks = as.character(seq_len(k)),
-                        labels = region_names$legend, name = NULL, na.value = NA) +
+      scale_fill_manual(values = region_colours, na.value = NA, guide = "none") +
       coord_equal() +
-      guides(fill = guide_legend(ncol = 1)) +
-      theme_maps() +
-      theme(legend.position = "bottom", legend.text = element_text(size = rel(0.75)))
+      theme_maps()
+    # the legend with room for 12 regions: the map keeps its size and
+    # position whatever k
+    plot_map <- plot_map / fixed_legend(region_colours, region_names$legend[order(region_names$region)]) +
+      plot_layout(heights = c(3.6, 1))
 
     axis_regions <- marquee::element_marquee(
       hjust = 0.5, style = marquee::classic_style(align = "center", margin = marquee::trbl(0))
@@ -376,7 +377,10 @@ plot_site_overview <- function(site_importance, site_profiles, site_regions, var
       theme(panel.grid = element_blank(), axis.text.x.top = axis_regions,
             axis.text.y.left = element_crops, plot.title = element_text(size = rel(0.9)))
 
-    plot_regions <- (plot_map | (plot_profile / plot_mix + plot_layout(heights = c(1, 1.8)))) +
+    # both columns as fixed cells: the labels on the right do not move the map
+    plot_regions <- (wrap_elements(full = plot_map) |
+                       wrap_elements(full = plot_profile / plot_mix +
+                                       plot_layout(heights = c(1, 1.8)))) +
       plot_layout(widths = c(1.2, 1)) +
       plot_annotation(
         title = str_glue("Site regions of the arable land ({k} regions)"),

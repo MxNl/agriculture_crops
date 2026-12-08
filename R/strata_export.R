@@ -15,6 +15,23 @@ strata_palette <- function(palette, name) {
   palette |> filter(scenario == !!name) |> arrange(stratum) |> pull(colour)
 }
 
+# legend of a map of strata or regions as a plot of its own, with a fixed
+# number of rows (slots), so the map has the same size and position whatever
+# the number of strata (maps of different scenarios compared side by side)
+fixed_legend <- function(colours, labels, slots = 12, text_size = 10.5) {
+  n <- length(labels)
+  tibble(row = seq_len(n), colour = colours[seq_len(n)], label = labels) |>
+    ggplot(aes(y = row)) +
+    geom_tile(aes(x = 0, fill = colour), width = 0.022, height = 0.75) +
+    geom_text(aes(x = 0.025, label = label), hjust = 0, size = text_size / .pt,
+              family = plot_font) +
+    scale_fill_identity() +
+    scale_x_continuous(limits = c(-0.02, 1), expand = expansion(0)) +
+    scale_y_reverse(limits = c(max(slots, n) + 0.5, 0.5), expand = expansion(0)) +
+    theme_void() +
+    theme(plot.margin = margin(0, 0, 0, 0))
+}
+
 # names of the strata of one scenario (paths of its site_strata branch):
 # the two site properties farthest from the average (weighted by their
 # importance) and the crop most over-represented; label = name with the
