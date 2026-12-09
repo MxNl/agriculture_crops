@@ -46,6 +46,7 @@ when the record was written.
 - [24. Strata for the field-site selection](0024-strata-for-field-site-selection.md)
 - [25. Plot folders by topic and method](0025-plot-folders.md)
 - [26. Pesticide load of the strata from the JKI PAPA surveys](0026-pesticide-load-from-papa.md)
+- [27. Plausibility checks of the results](0027-plausibility-checks-of-the-results.md)
 
 ## Workflow
 

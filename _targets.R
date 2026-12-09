@@ -364,6 +364,14 @@ list(
       format = "file"
     )
   ) else list(),
+  # plausibility checks of the results (R/result_checks.R)
+  tar_target(settings_checks, pick_settings(definitions, c("years", "checks", "site_strata_hex_km2"))),
+  tar_target(
+    result_checks,
+    check_results(model_crop, model_data, site_strata, strata_scenarios, pesticide_intensity,
+                  site_sample_check, settings_checks, legend_file, states),
+    format = "file"
+  ),
   # crop shares compared with what the sites suggest (R/site_residuals.R)
   tar_target(
     site_residuals,

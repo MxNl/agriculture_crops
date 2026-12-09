@@ -29,9 +29,11 @@
 *.txt
 *.log
 
-# Claude Code files -------------------------------------------------------------
-.claude/
-CLAUDE.md
+# Claude Code files: only the project rules (CLAUDE.md), the shared settings
+# and the commit hook are in git; local settings stay out -----------------------
+.claude/*
+!.claude/settings.json
+!.claude/hooks/
 CLAUDE.local.md
 
 # R session files --------------------------------------------------------------

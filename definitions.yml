@@ -325,6 +325,20 @@ cepi_field: CEPI_6_ID
 # of a region moved away from the centre of Germany by this share of its
 # distance, so the strata crossing a region boundary break apart (0: off)
 compare_regions_explode: 0.18
+# plausibility checks of the results (R/result_checks.R, target
+# result_checks; results/checks/result_checks.csv): above (or below) these
+# limits a result is marked warn, a reason to look at it, not an error
+checks:
+  sample_difference_pp: 1        # crop share of the sample vs the maps
+  model_hex_r2_min: 0.3          # R2 of the GAM in the hexagons of the strata
+  model_r2_gap: 0.1              # R2 of the forest minus the GAM
+  model_dispersion: 10           # dispersion of the quasibinomial GAM
+  model_location_share: 0.4      # share of the location smooth in the terms
+  strata_min_hexagons: 20        # hexagons of the smallest stratum
+  strata_jaccard_min: 0.6        # Hennig (2007): < 0.6 doubtful, < 0.5 dissolved
+  strata_unstable_share: 0.25    # arable land in hexagons with stability < 0.5
+  pesticide_group_kg_ha: 20      # kg/ha of a crop in one group
+  pesticide_crop_kg_ha: 30       # kg/ha of a crop in all groups (and of a stratum)
 # pesticide intensity of the crops from the JKI PAPA surveys (confidential:
 # only the kg/ha per crop are written to results; ADR 26). papa_strata:
 # whether to run the scenarios with a pesticide load (set true together with

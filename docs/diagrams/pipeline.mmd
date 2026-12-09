@@ -42,6 +42,7 @@ flowchart TB
   strata("Strata per scenario → D10"):::step
   papa[("D9 · PAPA surveys (optional)")]:::data
   o8(["Strata plots and export (chart 8)"]):::out
+  checks(["Plausibility checks of the results · ADR 27"]):::out
 
   ctm --> o4
   ftw --> tables
@@ -59,5 +60,8 @@ flowchart TB
   models --> strata
   papa --> strata
   strata --> o8
+  sample --> checks
+  models --> checks
+  strata --> checks
 
   linkStyle default stroke-width:1.2px
