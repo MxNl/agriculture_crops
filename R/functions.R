@@ -49,9 +49,9 @@ use_context <- function(definitions, legend_file = NULL, states = NULL) {
 # same name
 path_definitions_local <- "definitions.local.yml"
 read_definitions <- function(path, path_local = path_definitions_local) {
-  definitions <- yaml::read_yaml(path)
+  definitions <- yaml::read_yaml(path, fileEncoding = "UTF-8")
   if (file.exists(path_local)) {
-    definitions <- modifyList(definitions, yaml::read_yaml(path_local))
+    definitions <- modifyList(definitions, yaml::read_yaml(path_local, fileEncoding = "UTF-8"))
   }
   definitions
 }

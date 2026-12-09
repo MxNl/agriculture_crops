@@ -191,6 +191,9 @@ site_model_redundancy_r: 0.6
 # radiation, slope, coarse fragments) - left out, the properties it stands
 # for carry its effect instead (ADR 22)
 site_model_exclude: [elevation]
+# hexagon areas (km2) of the R^2 against the scale of aggregation
+# (plots/08_site_models/site_models_r2_scales.png)
+site_model_r2_hex_km2: [25, 100, 400]
 # crops modelled beside the site_map_crops largest, for the strata scenarios
 # that include them: crops with a high pesticide pressure (DLR class codes:
 # 50 potatoes, 120 vegetables/strawberries)
@@ -210,69 +213,73 @@ site_strata_crop_weight: 0.5
 # the crop mix (crop_weight, else site_strata_crop_weight; 0 = site only)
 # and the years of the crop mix (first and last, else all years). The first
 # is the reference of the colours: a stratum of another scenario gets the
-# colour of the reference stratum it overlaps most
+# colour of the reference stratum it overlaps most.
+# Names: <features>_<period>_k<number of strata, two digits>, "_" only
+# between these parts and "-" within a part, so the files of the plots sort
+# by features, then period, then k (e.g. top-crops_2017-2020_k08)
 site_strata_scenarios:
   # top crops, weighted by area
-  - {name: top_crops_k8, extra_crops: [], equal_weights: false, k: 8}
-  - {name: top_crops_k6, extra_crops: [], equal_weights: false, k: 6}
-  - {name: top_crops_k11, extra_crops: [], equal_weights: false, k: 11}
-  - {name: top_crops_k6_2017_2020, extra_crops: [], equal_weights: false, k: 6, years: [2017, 2020]}
-  - {name: top_crops_k6_2021_2025, extra_crops: [], equal_weights: false, k: 6, years: [2021, 2025]}
-  - {name: top_crops_k8_2017_2020, extra_crops: [], equal_weights: false, k: 8, years: [2017, 2020]}
-  - {name: top_crops_k8_2021_2025, extra_crops: [], equal_weights: false, k: 8, years: [2021, 2025]}
-  - {name: top_crops_k11_2017_2020, extra_crops: [], equal_weights: false, k: 11, years: [2017, 2020]}
-  - {name: top_crops_k11_2021_2025, extra_crops: [], equal_weights: false, k: 11, years: [2021, 2025]}
+  - {name: top-crops_all-years_k08, extra_crops: [], equal_weights: false, k: 8}
+  - {name: top-crops_all-years_k06, extra_crops: [], equal_weights: false, k: 6}
+  - {name: top-crops_all-years_k11, extra_crops: [], equal_weights: false, k: 11}
+  - {name: top-crops_2017-2020_k06, extra_crops: [], equal_weights: false, k: 6, years: [2017, 2020]}
+  - {name: top-crops_2021-2025_k06, extra_crops: [], equal_weights: false, k: 6, years: [2021, 2025]}
+  - {name: top-crops_2017-2020_k08, extra_crops: [], equal_weights: false, k: 8, years: [2017, 2020]}
+  - {name: top-crops_2021-2025_k08, extra_crops: [], equal_weights: false, k: 8, years: [2021, 2025]}
+  - {name: top-crops_2017-2020_k11, extra_crops: [], equal_weights: false, k: 11, years: [2017, 2020]}
+  - {name: top-crops_2021-2025_k11, extra_crops: [], equal_weights: false, k: 11, years: [2021, 2025]}
   # plus potatoes and vegetables, every crop equally
-  - {name: with_potatoes_vegetables_k6, extra_crops: [50, 120], equal_weights: true, k: 6}
-  - {name: with_potatoes_vegetables_k8, extra_crops: [50, 120], equal_weights: true, k: 8}
-  - {name: with_potatoes_vegetables_k11, extra_crops: [50, 120], equal_weights: true, k: 11}
-  - {name: with_potatoes_vegetables_k6_2017_2020, extra_crops: [50, 120], equal_weights: true, k: 6, years: [2017, 2020]}
-  - {name: with_potatoes_vegetables_k6_2021_2025, extra_crops: [50, 120], equal_weights: true, k: 6, years: [2021, 2025]}
-  - {name: with_potatoes_vegetables_k8_2017_2020, extra_crops: [50, 120], equal_weights: true, k: 8, years: [2017, 2020]}
-  - {name: with_potatoes_vegetables_k8_2021_2025, extra_crops: [50, 120], equal_weights: true, k: 8, years: [2021, 2025]}
-  - {name: with_potatoes_vegetables_k11_2017_2020, extra_crops: [50, 120], equal_weights: true, k: 11, years: [2017, 2020]}
-  - {name: with_potatoes_vegetables_k11_2021_2025, extra_crops: [50, 120], equal_weights: true, k: 11, years: [2021, 2025]}
-  # two levels: sandy and loamy hexagons first (site_strata_texture_sand),
-  # then 3 and 5 strata within
-  - {name: texture_top_crops_k8, extra_crops: [], equal_weights: false, texture: {sandy: 3, loamy: 5}}
+  - {name: plus-potatoes-vegetables_all-years_k06, extra_crops: [50, 120], equal_weights: true, k: 6}
+  - {name: plus-potatoes-vegetables_all-years_k08, extra_crops: [50, 120], equal_weights: true, k: 8}
+  - {name: plus-potatoes-vegetables_all-years_k11, extra_crops: [50, 120], equal_weights: true, k: 11}
+  - {name: plus-potatoes-vegetables_2017-2020_k06, extra_crops: [50, 120], equal_weights: true, k: 6, years: [2017, 2020]}
+  - {name: plus-potatoes-vegetables_2021-2025_k06, extra_crops: [50, 120], equal_weights: true, k: 6, years: [2021, 2025]}
+  - {name: plus-potatoes-vegetables_2017-2020_k08, extra_crops: [50, 120], equal_weights: true, k: 8, years: [2017, 2020]}
+  - {name: plus-potatoes-vegetables_2021-2025_k08, extra_crops: [50, 120], equal_weights: true, k: 8, years: [2021, 2025]}
+  - {name: plus-potatoes-vegetables_2017-2020_k11, extra_crops: [50, 120], equal_weights: true, k: 11, years: [2017, 2020]}
+  - {name: plus-potatoes-vegetables_2021-2025_k11, extra_crops: [50, 120], equal_weights: true, k: 11, years: [2021, 2025]}
+  # sandy and loamy apart: the hexagons first split into sandy and loamy
+  # (site_strata_texture_sand), then 3 and 5 strata within
+  - {name: top-crops-sandy-loamy-apart_all-years_k08, extra_crops: [], equal_weights: false, sandy_loamy_apart: {sandy: 3, loamy: 5}}
   # site only (crop weight 0; no periods: the years do not enter)
-  - {name: site_only_k6, extra_crops: [], equal_weights: false, k: 6, crop_weight: 0}
-  - {name: site_only_k8, extra_crops: [], equal_weights: false, k: 8, crop_weight: 0}
-  - {name: site_only_k11, extra_crops: [], equal_weights: false, k: 11, crop_weight: 0}
+  - {name: site-only_all-years_k06, extra_crops: [], equal_weights: false, k: 6, crop_weight: 0}
+  - {name: site-only_all-years_k08, extra_crops: [], equal_weights: false, k: 8, crop_weight: 0}
+  - {name: site-only_all-years_k11, extra_crops: [], equal_weights: false, k: 11, crop_weight: 0}
   # pesticide load (PAPA, papa_strata): per hexagon the load per pesticide
   # group from its crops' intensity, a quarter of the weight (crop mix a
   # quarter, site properties half)
-  - {name: pesticide_top_crops_k8, extra_crops: [], equal_weights: false, k: 8, crop_weight: 0.25, pesticide_weight: 0.25}
+  - {name: top-crops-pesticides_all-years_k08, extra_crops: [], equal_weights: false, k: 8, crop_weight: 0.25, pesticide_weight: 0.25}
 # the pairs of scenarios compared (map of the changed hexagons, cross table)
 site_strata_comparisons:
   # number of strata (nested in the Ward tree)
-  - [top_crops_k6, top_crops_k8]
-  - [top_crops_k8, top_crops_k11]
-  - [with_potatoes_vegetables_k6, with_potatoes_vegetables_k8]
-  - [with_potatoes_vegetables_k8, with_potatoes_vegetables_k11]
+  - [top-crops_all-years_k06, top-crops_all-years_k08]
+  - [top-crops_all-years_k08, top-crops_all-years_k11]
+  - [plus-potatoes-vegetables_all-years_k06, plus-potatoes-vegetables_all-years_k08]
+  - [plus-potatoes-vegetables_all-years_k08, plus-potatoes-vegetables_all-years_k11]
   # crops: plus potatoes and vegetables
-  - [top_crops_k6, with_potatoes_vegetables_k6]
-  - [top_crops_k8, with_potatoes_vegetables_k8]
-  - [top_crops_k11, with_potatoes_vegetables_k11]
+  - [top-crops_all-years_k06, plus-potatoes-vegetables_all-years_k06]
+  - [top-crops_all-years_k08, plus-potatoes-vegetables_all-years_k08]
+  - [top-crops_all-years_k11, plus-potatoes-vegetables_all-years_k11]
   # crops: site only
-  - [top_crops_k6, site_only_k6]
-  - [top_crops_k8, site_only_k8]
-  - [top_crops_k11, site_only_k11]
-  # two levels: sandy and loamy soils first
-  - [top_crops_k8, texture_top_crops_k8]
-  - [site_only_k8, texture_top_crops_k8]
+  - [top-crops_all-years_k06, site-only_all-years_k06]
+  - [top-crops_all-years_k08, site-only_all-years_k08]
+  - [top-crops_all-years_k11, site-only_all-years_k11]
+  # sandy and loamy apart
+  - [top-crops_all-years_k08, top-crops-sandy-loamy-apart_all-years_k08]
+  - [site-only_all-years_k08, top-crops-sandy-loamy-apart_all-years_k08]
   # pesticide load
-  - [top_crops_k8, pesticide_top_crops_k8]
+  - [top-crops_all-years_k08, top-crops-pesticides_all-years_k08]
   # periods
-  - [top_crops_k6_2017_2020, top_crops_k6_2021_2025]
-  - [top_crops_k8_2017_2020, top_crops_k8_2021_2025]
-  - [top_crops_k11_2017_2020, top_crops_k11_2021_2025]
-  - [with_potatoes_vegetables_k6_2017_2020, with_potatoes_vegetables_k6_2021_2025]
-  - [with_potatoes_vegetables_k8_2017_2020, with_potatoes_vegetables_k8_2021_2025]
-  - [with_potatoes_vegetables_k11_2017_2020, with_potatoes_vegetables_k11_2021_2025]
-# two-level strata (scenarios with texture): a hexagon is sandy if the mean
-# sand content of its arable points (SoilGrids, 0-30 cm, %) is at least this
-# (the trough between the sandy and the loamy mode of the sample points)
+  - [top-crops_2017-2020_k06, top-crops_2021-2025_k06]
+  - [top-crops_2017-2020_k08, top-crops_2021-2025_k08]
+  - [top-crops_2017-2020_k11, top-crops_2021-2025_k11]
+  - [plus-potatoes-vegetables_2017-2020_k06, plus-potatoes-vegetables_2021-2025_k06]
+  - [plus-potatoes-vegetables_2017-2020_k08, plus-potatoes-vegetables_2021-2025_k08]
+  - [plus-potatoes-vegetables_2017-2020_k11, plus-potatoes-vegetables_2021-2025_k11]
+# sandy and loamy apart (scenarios with sandy_loamy_apart): a hexagon is
+# sandy if the mean sand content of its arable points (SoilGrids, 0-30 cm,
+# %) is at least this (the trough between the sandy and the loamy mode of
+# the sample points)
 site_strata_texture_sand: 50
 # bootstrap reclusterings for the stability of the strata
 site_strata_bootstrap: 50
@@ -282,14 +289,14 @@ site_strata_bootstrap: 50
 # share of the sample points (sample_share), k-means instead of Ward
 # (method: kmeans); optional label
 site_strata_sensitivity:
-  base: top_crops_k8
+  base: top-crops_all-years_k08
   variants:
-    - {name: crop_weight_0.3, crop_weight: 0.3}
-    - {name: crop_weight_0.7, crop_weight: 0.7}
-    - {name: equal_predictors, equal_predictors: true}
-    - {name: hexagons_50, hex_km2: 50}
-    - {name: hexagons_200, hex_km2: 200}
-    - {name: half_points, sample_share: 0.5}
+    - {name: crop-weight-0.3, crop_weight: 0.3}
+    - {name: crop-weight-0.7, crop_weight: 0.7}
+    - {name: equal-predictors, equal_predictors: true}
+    - {name: hexagons-50, hex_km2: 50}
+    - {name: hexagons-200, hex_km2: 200}
+    - {name: half-points, sample_share: 0.5}
     - {name: kmeans, method: kmeans}
 # soil-climate regions of the JKI (Boden-Klima-Raeume, Rossberg et al. 2007)
 # for the comparison with the strata: whether to compare (false while the
@@ -299,6 +306,14 @@ site_strata_sensitivity:
 bkr_compare: false
 bkr_path: soil_climate_regions/germany/time_invariant/shape/jki_bkr/data/bkr.shp
 bkr_field: BKR
+# CEPI regions of the JKI (soil-climate regions combined with the pesticide
+# intensity) for the comparison with the strata: whether to compare (set
+# true together with cepi_path in definitions.local.yml: the file
+# REG_CEPI_6.shp on the share of the PAPA data), and the field with the
+# region (null: the first field whose name contains "CEPI", else the first)
+cepi_compare: false
+cepi_path: //fileshare/Daten/CEPI/REG_CEPI_6.shp
+cepi_field: null
 # pesticide intensity of the crops from the JKI PAPA surveys (confidential:
 # only the kg/ha per crop are written to results; ADR 26). papa_strata:
 # whether to run the scenarios with a pesticide load (set true together with

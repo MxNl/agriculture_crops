@@ -22,38 +22,41 @@ flowchart TB
   classDef step fill:#f1f5f9,stroke:#cbd5e1,stroke-width:1px,color:#1f2937
   classDef rule fill:#fef3c7,stroke:#f2cf6b,stroke-width:1px,color:#713f12
   classDef out fill:#d1fae5,stroke:#86d9b9,stroke-width:1px,color:#064e3b
-  classDef key fill:#ffffff,stroke:#ffffff,color:#64748b
 
-  dlr[("D1 · DLR CropTypes 10 m, 2017–2024, reprojected to one grid")]:::data
+  dlr[("D1 · DLR CropTypes v2.1, 10 m, 2017–2025, reprojected to one grid · ADR 1, 23")]:::data
 
-  subgraph rank ["Ranking · ADR 1, 2"]
+  subgraph rank [" "]
     direction TB
-    counts("Pixel counts per class and year"):::step
-    crops{{"Crops only: no grassland, fruit trees, other use"}}:::rule
-    ranked(["Top crop maps and ranking by area"]):::out
+    counts("<b>Ranking · ADR 1, 2, 3</b><br>Pixel counts per class and year"):::step
+    crops{{"Crops only: no data, grassland, fruit trees and other use left out"}}:::rule
+    ranked(["Maps of the 6 largest crops (modal class per 500 m cell) and the ranking of the 10 largest by area"]):::out
     counts --> crops --> ranked
   end
 
-  pass("One pass over all years · ADR 3"):::step
+  pass("One pass over all years, in 48 bands in parallel · ADR 3"):::step
   d5[("D5 · Class counts per 500 m cell and year, crop sequence of every pixel")]:::data
   pass --> d5
 
-  subgraph change ["Crop change · ADR 4"]
+  subgraph change [" "]
     direction TB
-    share("Share of farmland per period, 2017–2020 and 2021–2024"):::step
+    share("<b>Crop change · ADR 4, 6</b><br>The 6 largest crops: share of the farmland per period, 2017–2020 and 2021–2025"):::step
     f1{{"Farmland ≥ 10 % in both periods"}}:::rule
-    o1(["Change in percentage points, per 500 m cell and per 25 km² hexagon"]):::out
+    o1(["Change in percentage points, national, per 500 m cell and per 25 km² hexagon"]):::out
     share --> f1 --> o1
   end
 
-  subgraph rep ["Repeat cultivation and rotation · ADR 5"]
+  subgraph rep [" "]
     direction TB
-    years("Mean years a crop was grown on the land that grew it at least once"):::step
+    years("<b>Repeat cultivation · ADR 5, 6</b><br>Mean years a crop was grown on the land that grew it at least once (1–9)"):::step
     f2{{"That land ≥ 5 % of the farmland"}}:::rule
-    o2(["Repeat cultivation, per 500 m cell and per hexagon"]):::out
-    trans("Transitions from year t to t + 1, national"):::step
-    o3(["Rotation flows"]):::out
+    o2(["Repeat cultivation, national, per 500 m cell and per hexagon"]):::out
     years --> f2 --> o2
+  end
+
+  subgraph rot [" "]
+    direction TB
+    trans("<b>Rotation · ADR 5</b><br>Transitions from year t to t + 1, 8 pairs of years, national"):::step
+    o3(["Rotation flows of the 6 largest crops"]):::out
     trans --> o3
   end
 

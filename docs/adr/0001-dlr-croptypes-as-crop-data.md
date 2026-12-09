@@ -14,7 +14,7 @@ consistent method.
 ## Decision
 
 - Use the DLR CropTypes maps of Germany (V02, 10 m, Asam et al. 2022;
-  Gessner et al. 2025) for all years in `years` (2017–2024).
+  Gessner et al. 2025) for all years in `years` (2017–2025).
 - Reproject each yearly map to the reference CRS ETRS89 / UTM 32N
   (EPSG:25832) with nearest-neighbour resampling onto a 10 m grid snapped to
   multiples of 10 m (`gdalwarp -tap`), so all years share one pixel grid.

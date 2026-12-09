@@ -13,7 +13,7 @@ needs the crop sequence of each pixel, not only areas.
 ## Decision
 
 - **Repeat cultivation:** per pixel, which of the analysed crops it grew at
-  least once in 2017–2024 (a bit mask over the years). Per 500 m cell:
+  least once in 2017–2025 (a bit mask over the years). Per 500 m cell:
   - pixels that grew the crop at least once (`n_ever`),
   - the summed years with the crop (`sum_years`, the sum of the yearly
     class counts),
@@ -21,7 +21,7 @@ needs the crop sequence of each pixel, not only areas.
     year).
   Cells are blank where `n_ever` is below 5 % of the mean farmland.
 - **Rotation:** national pixel counts of the transitions from each crop in
-  year *t* to the crop in year *t* + 1, for all seven consecutive year pairs;
+  year *t* to the crop in year *t* + 1, for all eight consecutive year pairs;
   shown as the mean annual area per transition. Crops outside the analysed
   ones are grouped as "other crops" and "grassland & other".
 

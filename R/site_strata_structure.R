@@ -2,7 +2,7 @@
 # plots_strata_structure): distances, variance and separation in the
 # feature space of the clustering (R/site_strata.R)
 #
-# - plots/09_strata/site_strata_structure_<scenario>.png:
+# - plots/09_strata/strata-structure_<scenario>.png:
 #   1. tree of the strata: the Ward merges above the chosen k (neighbouring
 #      strata merge low in the tree and are candidates for merging)
 #   2. distances between the stratum centres, and on the diagonal the
@@ -65,16 +65,16 @@ plot_strata_structure_scenario <- function(paths, scenario, colours, variables, 
 
   # 1. tree of the strata: Ward on the centres with their sizes reproduces
   # the merges of the full tree above the cut
-  # (two levels: the texture classes merge last; their merge drawn just
+  # (sandy and loamy apart: the two classes merge last; their merge drawn just
   # above the highest merge within the classes, not to scale)
   texture <- hexagons |> summarise(texture = first(texture), .by = stratum) |> arrange(stratum)
-  two_levels <- "texture" %in% names(hexagons) && !all(is.na(texture$texture))
+  apart <- "texture" %in% names(hexagons) && !all(is.na(texture$texture))
   centres_tree <- centres
-  if (two_levels) {
+  if (apart) {
     centres_tree <- cbind(centres, 4 * max(dist(centres)) * (texture$texture == "sandy"))
   }
   tree <- hclust(dist(centres_tree), method = "ward.D2", members = n)
-  if (two_levels && k > 2) {
+  if (apart && k > 2) {
     tree$height[k - 1] <- 1.25 * max(tree$height[-(k - 1)])
   }
   segments <- dendrogram_segments(tree)
@@ -87,8 +87,8 @@ plot_strata_structure_scenario <- function(paths, scenario, colours, variables, 
     scale_colour_manual(values = colours) +
     scale_x_continuous(breaks = NULL) +
     labs(x = NULL, y = "Ward merge height",
-         title = if (two_levels) {
-           "Tree of the strata: low merges = similar strata (top: sandy | loamy, not to scale)"
+         title = if (apart) {
+           "Tree of the strata: low merges = similar strata (top: sandy and loamy apart, not to scale)"
          } else {
            "Tree of the strata: low merges = similar strata"
          }) +
@@ -214,6 +214,6 @@ plot_strata_structure_scenario <- function(paths, scenario, colours, variables, 
       ),
       theme = theme_charts()
     )
-  save_plot(str_glue("plots/09_strata/site_strata_structure_{scenario$name}.png"), plot,
+  save_plot(str_glue("plots/09_strata/strata-structure_{scenario$name}.png"), plot,
             width = 22, height = 14, dpi = 300, bg = "white")
 }

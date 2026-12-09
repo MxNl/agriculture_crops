@@ -29,7 +29,7 @@ The methods are documented as architecture decision records in
 
 Written by target `strata_map_export` (`R/strata_export.R`); stratum
 numbers, names and colours are those of the plots
-`plots/09_strata/site_strata_<scenario>.png`.
+`plots/09_strata/strata-map_<scenario>.png`.
 
 | File | Content |
 |---|---|

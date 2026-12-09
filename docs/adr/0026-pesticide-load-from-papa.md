@@ -40,14 +40,14 @@ one table per pesticide group and year (2011–2019).
   clustering only with a `pesticide_weight`: the loads standardised per
   group, scaled as a block like the site and crop blocks; the site
   properties get 1 − crop weight − pesticide weight.
-- Scenario `pesticide_top_crops_k8`: site properties 50 %, crop mix 25 %,
-  pesticide load 25 % of the weight; compared with `top_crops_k8`.
+- Scenario `top-crops-pesticides_all-years_k08`: site properties 50 %, crop mix 25 %,
+  pesticide load 25 % of the weight; compared with `top-crops_all-years_k08`.
 - The data stay on the share: `papa_root` is set in
   `definitions.local.yml`, the scenarios run only with `papa_strata: true`
   (else they are dropped, with their comparisons), and only the intensity
   per crop (`results/pesticides/pesticide_intensity.csv`) and the loads of
   the strata are written.
-- Plots: `plots/09_strata/pesticide_intensity.png` (intensity per crop and
+- Plots: `plots/09_strata/pesticide-intensity.png` (intensity per crop and
   group, load maps per group); in the strata plots the load ratio per group
   below the crops, and in the stratum names the group farthest from the
   national load.

@@ -209,7 +209,7 @@ plot_strata_sensitivity <- function(strata_sensitivity, site_strata, scenarios, 
       theme = theme_charts()
     )
   n_row <- ceiling(nrow(summary) / 4)
-  save_plot("plots/09_strata/site_strata_sensitivity.png", plot, width = 20,
+  save_plot(str_glue("plots/09_strata/sensitivity_{base_name}.png"), plot, width = 20,
             height = 5.5 * n_row + 7, dpi = 300, bg = "white")
   logged_plots()
 }

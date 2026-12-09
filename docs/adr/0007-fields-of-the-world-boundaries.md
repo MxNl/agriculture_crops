@@ -49,7 +49,7 @@ the reference units of their land parcel identification system.
   larger; reference parcels lie in between. Comparisons across states must
   keep the unit in mind; the plots group states by unit.
 - The polygons of the latest editions are newer than the latest DLR map
-  (2024), see ADR 11.
+  (2025), see ADR 11.
 
 ## Alternatives considered
 

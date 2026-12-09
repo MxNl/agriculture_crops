@@ -1,0 +1,70 @@
+---
+title: "6 · Site data and site profiles of the crops"
+config:
+  theme: base
+  themeVariables:
+    fontFamily: Noto Sans Display
+    fontSize: 15px
+    primaryTextColor: "#1f2937"
+    lineColor: "#94a3b8"
+    clusterBkg: "#f8fafc"
+    clusterBorder: "#e2e8f0"
+    titleColor: "#475569"
+  flowchart:
+    wrappingWidth: 230
+    padding: 16
+    nodeSpacing: 36
+    rankSpacing: 42
+    curve: basis
+---
+flowchart TB
+  classDef data fill:#dbeafe,stroke:#93c5fd,stroke-width:1px,color:#1e3a5f
+  classDef step fill:#f1f5f9,stroke:#cbd5e1,stroke-width:1px,color:#1f2937
+  classDef rule fill:#fef3c7,stroke:#f2cf6b,stroke-width:1px,color:#713f12
+  classDef out fill:#d1fae5,stroke:#86d9b9,stroke-width:1px,color:#064e3b
+
+  dlr[("D1 · DLR CropTypes maps")]:::data
+
+  subgraph sample [" "]
+    direction TB
+    pts("<b>Sample · ADR 17</b><br>1,000,000 random 10 m pixels of the arable land (an arable crop in at least one year); the class of every year"):::step
+    check{{"Crop shares of the sample match the pixel counts"}}:::rule
+    pts --> check
+  end
+
+  site[("Site data: BGR soil and hydrology maps, BÜK200, HÜK250, SoilGrids, SQR, DWD 1991–2020, EU-DEM, terrain of Hengl & Parente · ADR 18")]:::data
+  drivers[("Drivers: biogas plants (MaStR), sugar and starch factories (OSM), livestock per district · ADR 21")]:::data
+  read("Each property read at each point at its own resolution"):::step
+  d7[("D7 · Site table: per point the class of every year, site properties and drivers")]:::data
+
+  subgraph profiles [" "]
+    direction TB
+    weights("<b>Profiles · ADR 19</b><br>Weights: the years a point grew the crop; baseline: its years with an arable crop"):::step
+    shift("Shift of the crop's median (percentile − 50) and selection ratio per decile or class"):::step
+    o1(["Profiles and heat maps"]):::out
+    weights --> shift --> o1
+  end
+
+  subgraph overview [" "]
+    direction TB
+    group{{"<b>Overview · ADR 20</b><br>|Spearman r| ≥ 0.8: one property per group"}}:::rule
+    importance("Importance: total variation distance between the crop and all arable land"):::step
+    o2(["Rank grid and site niches"]):::out
+    regions("Site regions: k-means on normal scores of the site properties, k = 6 and 10 (4–15 shown)"):::step
+    o3(["Site regions"]):::out
+    types("100 site types: expected crop share per 100 km² hexagon"):::step
+    o4(["Residual and bivariate maps"]):::out
+    group --> importance --> o2
+    group --> regions --> o3
+    group --> types --> o4
+  end
+
+  dlr --> pts
+  check --> read
+  site --> read
+  drivers --> read
+  read --> d7
+  d7 --> weights
+  d7 --> group
+
+  linkStyle default stroke-width:1.2px

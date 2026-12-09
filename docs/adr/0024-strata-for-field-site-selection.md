@@ -21,7 +21,14 @@ data-driven regions with expert labels).
 - Site: per hexagon the mean of each model predictor (ADR 22: one
   environmental property per group of correlated ones, without the non-site
   drivers) as normal scores of its ranks, weighted by its importance in the
-  models of the top crops (mean share of |SHAP|, weighted by crop area).
+  models of the top crops (mean share of |SHAP|, weighted by crop area
+  times the R² of the crop's model on the hexagons of the strata, negative
+  R² as 0). A crop the site properties hardly explain then hardly decides
+  which properties shape the strata: the hexagon R² (100 km², spatial
+  cross-validation, 100,000 sample points) is 0.69–0.78 for maize, winter
+  wheat, rapeseed and winter rye, 0.50 for sugar beet and 0.25–0.41 for
+  the others, e.g. potatoes and vegetables, whose areas follow farms,
+  processing plants and contracts more than the site.
 - Crop mix: the shares of the top crops, square-root transformed.
 - Both blocks scaled to the same total variance and weighted 1 −
   `site_strata_crop_weight` and `site_strata_crop_weight` (0.5).
@@ -30,32 +37,32 @@ data-driven regions with expert labels).
   areas with the same setting.
 - `site_strata_k` (10) strata. Diagnostics for k = 4–20 (silhouette,
   explained variance) and the coverage of the top crops' area by the
-  largest strata (`plots/09_strata/site_strata_k_<scenario>.png`).
+  largest strata (`plots/09_strata/strata-k_<scenario>.png`).
 - Names from the two most distinctive site properties (weighted by
   importance) and the most over-represented crop, as a starting point for
   expert labels.
 
 - Scenarios (`site_strata_scenarios`), compared with the first:
-  - `top_crops`: the `site_map_crops` (8) largest crops, weighted by area
+  - `top-crops`: the `site_map_crops` (8) largest crops, weighted by area
     (importance weights by crop area; square-root shares centred, so the
     large crops dominate the crop mix);
-  - `with_potatoes_vegetables`: plus potatoes and vegetables
+  - `plus-potatoes-vegetables`: plus potatoes and vegetables
     (`site_crops_extra`, modelled in addition) for their high pesticide
     pressure, every crop equally (importance and standardised shares), as
     area weights would leave them about 2 % of the weight;
-  - `site_only`: crop weight 0, the strata from the site alone, to see
+  - `site-only`: crop weight 0, the strata from the site alone, to see
     how much the crop mix shapes them;
   - periods `_2017_2020` and `_2021_2025`: the crop mix of two periods only
     (`years`), to check that the strata are stable in time.
-- Scenario matrix (December 2026, 21 scenarios, plus the two-level one): the crop sets `top_crops`
-  and `with_potatoes_vegetables`, each with k = 6, 8 and 11, each for all
-  years and both periods; `site_only` with k = 6, 8 and 11, without periods
+- Scenario matrix (December 2026, 21 scenarios, plus the two-level one): the crop sets `top-crops`
+  and `plus-potatoes-vegetables`, each with k = 6, 8 and 11, each for all
+  years and both periods; `site-only` with k = 6, 8 and 11, without periods
   (with crop weight 0 the years do not enter the clustering). The first,
-  `top_crops_k8`, is the reference of the colours. Compared
+  `top-crops_all-years_k08`, is the reference of the colours. Compared
   (`site_strata_comparisons`, 16 pairs): neighbouring k of a crop set, the
   crop sets at the same k, and the two periods of each scenario.
 - Two levels, sandy and loamy soils (`texture: {sandy, loamy}` in a
-  scenario; `texture_top_crops_k8` with 3 + 5 strata): as the PLAP sites are
+  scenario; `top-crops-sandy-loamy-apart_all-years_k08` with 3 + 5 strata): as the PLAP sites are
   chosen on sandy and loamy soils, the hexagons are first split by the mean
   sand content of their arable points (SoilGrids, 0–30 cm) at
   `site_strata_texture_sand` (50 %), the trough between the two modes of
@@ -86,11 +93,11 @@ data-driven regions with expert labels).
   the strata and model figures, so classes with weaker maps (forage,
   other winter cereals) are read with care.
 - Each scenario has its own number of strata `k`; in December 2026 chosen
-  from the silhouette peaks on the v2.1 data: `top_crops` with 8 and 11,
-  `with_potatoes_vegetables` with 11 (site regions: 10); k = 6 and the
+  from the silhouette peaks on the v2.1 data: `top-crops` with 8 and 11,
+  `plus-potatoes-vegetables` with 11 (site regions: 10); k = 6 and the
   remaining combinations added for a complete scenario matrix.
 - Pesticide load (ADR 26): with the PAPA data, scenario
-  `pesticide_top_crops_k8` adds the load per pesticide group of the
+  `top-crops-pesticides_all-years_k08` adds the load per pesticide group of the
   hexagons as a third block of the features.
 - Whether the data support a scenario's k is marked, not enforced: a k is
   supported where the mean silhouette is a local peak in k = 4–20 (at least
@@ -103,9 +110,9 @@ data-driven regions with expert labels).
   `site_strata_scenarios`. On the test sample (100,000 points, v2.0, with
   elevation) the silhouette curves are flat (neighbouring k differ by
   ≤ 0.02) and their peaks shift between the periods: 5 of 22 scenarios had
-  a supported k (top_crops 8 and 11, top_crops 11 in 2021–2025, with
+  a supported k (top-crops 8 and 11, top-crops 11 in 2021–2025, plus
   potatoes and vegetables 11 in 2021–2025, site only 6). Without elevation
-  (ADR 22) the peaks of top_crops moved to 7, 11 and 17, so the marks must
+  (ADR 22) the peaks of top-crops moved to 7, 11 and 17, so the marks must
   be read from the current run.
 - Colours: the first scenario has the standard colours; a stratum of
   another scenario gets the colour of the first scenario's stratum it
@@ -114,7 +121,7 @@ data-driven regions with expert labels).
   (Jaccard < 0.15) colours of their own. Similar strata thus look alike
   across the maps, and the nesting of 8 and 11 strata is visible.
 - Structure of the strata of each scenario
-  (`plots/09_strata/site_strata_structure_<scenario>.png`), in the feature
+  (`plots/09_strata/strata-structure_<scenario>.png`), in the feature
   space of the clustering (saved as `strata_features.parquet`): the Ward
   tree above the chosen k, the distances between the stratum centres and
   the spread within, the hexagons on the first two principal components,
@@ -122,7 +129,7 @@ data-driven regions with expert labels).
   variance between the strata. Neighbours that merge low in the tree, with
   close centres and many negative silhouettes, are candidates for merging.
 - Sensitivity (`site_strata_sensitivity`, target `strata_sensitivity`,
-  `plots/09_strata/site_strata_sensitivity.png`): the base scenario
+  `plots/09_strata/sensitivity_<base scenario>.png`): the base scenario
   recomputed with one choice changed at a time (crop weight 0.3 and 0.7,
   site properties weighted equally, hexagons of 50 and 200 km², half of the
   sample points, k-means instead of Ward), compared with the base on the
@@ -130,15 +137,19 @@ data-driven regions with expert labels).
   sizes can be compared): adjusted Rand index and, per base stratum, the
   Jaccard index of its best match, beside the bootstrap stability as the
   reference for the change from resampling alone.
-- Comparisons (`plots/09_strata/site_strata_scenarios_<a>_vs_<b>.png` for
+- Comparisons (`plots/09_strata/compare-scenarios_<a>_vs_<b>.png` for
   the pairs in `site_strata_comparisons`,
-  `plots/09_strata/site_strata_bkr_<scenario>.png` when `bkr_compare`): agreement of two partitions of
+  `plots/09_strata/compare-bkr_<scenario>.png` when `bkr_compare`,
+  `compare-cepi_<scenario>.png` when `cepi_compare`): agreement of two partitions of
   the hexagons as adjusted Rand index and Cramér's V; shape matching as the
   best-matching class of the other partition per stratum by the Jaccard
   index of their arable area (overlap / union). The pairs of scenarios in
   `site_strata_comparisons`, and each scenario with the soil-climate regions of the JKI (Boden-Klima-Räume,
-  Roßberg et al. 2007; `bkr_path`, `bkr_field`; region of a hexagon: the
-  one its centre lies in).
+  Roßberg et al. 2007; `bkr_path`, `bkr_field`) and with the CEPI regions
+  of the JKI (soil-climate regions combined with the pesticide intensity;
+  `cepi_path` in `definitions.local.yml`, `cepi_field`); region of a
+  hexagon: the one its centre lies in. The CEPI regions are the closest
+  existing counterpart of the scenario with the pesticide load (ADR 26).
 
 ## Consequences
 
@@ -163,7 +174,7 @@ data-driven regions with expert labels).
   and sugar-beet strata (0.40–0.45) are not: they are close to each other
   and trade hexagons. The strata are thus a basis for the expert labelling
   rather than fixed units; unstable neighbours are candidates for merging.
-- Sensitivity (200,000 real points, v2.0, base `top_crops_k8`): adjusted
+- Sensitivity (200,000 real points, v2.0, base `top-crops_all-years_k08`): adjusted
   Rand index 0.41–0.56 for every change, about as much change as the
   bootstrap alone; the largest change from small hexagons (50 km²: 0.41,
   fewer points per hexagon) and from equal predictor weights (0.43). The
@@ -173,15 +184,15 @@ data-driven regions with expert labels).
   are thus robust in their core regions and uncertain at the boundaries
   between similar strata, which supports labelling and merging by experts
   over a fixed partition.
-- Structure (`top_crops_k8`): the strata hold 54 % of the variance, mean
+- Structure (`top-crops_all-years_k08`): the strata hold 54 % of the variance, mean
   silhouette 0.16; maize, winter rye and winter wheat shares, elevation,
   silt and pH separate them most; strata 1 and 3 (cooler rapeseed and
   winter-cereal regions) and the sugar-beet strata 6 and 7 merge lowest in
   the tree.
-- Two levels (200,000 real points, v2.0, `texture_top_crops_k8`): mean
-  stability 0.70 against 0.56 for `top_crops_k8`, purity 85–100 %;
-  adjusted Rand index 0.51 against `top_crops_k8`. Two strata of
-  `top_crops_k8` are mixed in texture (53 % and 72 % sandy hexagons) and are
+- Two levels (200,000 real points, v2.0, `top-crops-sandy-loamy-apart_all-years_k08`): mean
+  stability 0.70 against 0.56 for `top-crops_all-years_k08`, purity 85–100 %;
+  adjusted Rand index 0.51 against `top-crops_all-years_k08`. Two strata of
+  `top-crops_all-years_k08` are mixed in texture (53 % and 72 % sandy hexagons) and are
   split here; the sandy strata are the rye region of the northeast, the
   maize region of the northwest and the sandy rapeseed region of the north.
 - Time: 2017–2020 against 2021–2025 gives an adjusted Rand index of 0.56;

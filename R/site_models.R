@@ -2,25 +2,31 @@
 # (targets model_data, model_crop, model_results; plots in plots_site_models).
 #
 # Per crop (the site_map_crops largest): the share of years with the crop at
-# a sample point (crop years / arable years, binomial), from one property
-# per group of correlated ones (R/site_overview.R), the drivers and the
-# categorical properties, on a random subsample of site_model_n points.
+# a sample point (crop years / arable years), from one property per group
+# of correlated ones (|r| >= site_model_redundancy_r) and the categorical
+# properties, on a random subsample of site_model_n points; without the
+# non-site drivers (processing and biogas plants, livestock: cause or
+# consequence of the crops) and the properties of site_model_exclude.
 #
-# - GAM (mgcv::bam, binomial, one smooth per numeric property): response
-#   curves, and the SHAP value of each property: in an additive model it is
+# - GAM (mgcv::bam, quasibinomial, one smooth per numeric property):
+#   response curves with 95 % bands, and the SHAP value of each property: in an additive model it is
 #   exactly the property's centred term (link scale), so the mean |SHAP|
 #   ranks the properties
 # - random forest (ranger, regression of the share, weighted by the arable
-#   years): permutation importance, as a check without the additive form
+#   years, leaves recomputed as weighted means): permutation importance, as
+#   a check without the additive form
+# - spatial confounding: the GAM refitted with a smooth of the coordinates;
+#   per property the ratio of its effect with and without
 # - spatial block cross-validation: blocks of site_model_block_km assigned
 #   to site_model_folds folds; R^2 of the shares on the held-out blocks
 #
 # - results/models/model_data.parquet; results/models/crop_<value>.rds per crop
-#   (performance, importance, response curves, R^2 per fold, concurvity,
+#   (performance, importance, response curves with bands, R^2 per fold,
+#   concurvity, dispersion, spatial confounding,
 #   the out-of-block predictions of the cross-validation)
 #
-# Diagnostics (R/site_model_diagnostics.R): R^2 per fold, calibration,
-# concurvity, maps of the residuals
+# Diagnostics (R/site_model_diagnostics.R): R^2 per fold and per hexagon
+# scale, calibration, concurvity, spatial confounding, maps of the residuals
 
 # model data --------------------------------------------------------------------------
 
@@ -147,18 +153,25 @@ drop_redundant_categories <- function(categories, v_max) {
   intersect(names(d), keep)
 }
 
-fit_gam <- function(data, crop_col, numeric, categorical, threads) {
+fit_gam <- function(data, crop_col, numeric, categorical, threads, location = FALSE) {
   # categorical properties as random effects: shrunk, so a class cannot take
-  # an extreme value against a correlated property
-  terms <- c(str_glue("s({numeric}, k = 6, bs = 'cr')"), str_glue("s({categorical}, bs = 're')"))
+  # an extreme value against a correlated property; location: plus a smooth
+  # of the coordinates (km), for the check of spatial confounding
+  terms <- c(str_glue("s({numeric}, k = 6, bs = 'cr')"), str_glue("s({categorical}, bs = 're')"),
+             if (location) "s(x_km, y_km, k = 100)")
   formula <- as.formula(str_c(
     "cbind(", crop_col, ", arable_years - ", crop_col, ") ~ ", str_flatten(terms, " + ")
   ))
+  if (location) data <- data |> mutate(x_km = x / 1000, y_km = y / 1000)
+  # quasibinomial: the years at a point are not independent (rotation, the
+  # farm), the variance is 1-5 times the binomial; the scale is estimated,
+  # so the curves are smoothed more and their bands are wider.
   # "fitted probabilities numerically 0 or 1": shares of practically 0 at
   # some points (e.g. sugar beet in the uplands); harmless for a penalised
   # GAM, so muffled
   withCallingHandlers(
-    mgcv::bam(formula, data = data, family = binomial(), discrete = TRUE, nthreads = threads),
+    mgcv::bam(formula, data = data, family = quasibinomial(), discrete = TRUE,
+              nthreads = threads),
     warning = \(w) {
       if (str_detect(conditionMessage(w), "fitted probabilities numerically 0 or 1")) {
         invokeRestart("muffleWarning")
@@ -167,12 +180,34 @@ fit_gam <- function(data, crop_col, numeric, categorical, threads) {
   )
 }
 
+# random forest of the shares, weighted by the arable years: ranger uses the
+# weights only to draw the points of each tree, so its leaves average the
+# drawn points unweighted and overestimate rare crops (+10-25 % for forage,
+# other winter cereals and vegetables). The leaf values are therefore
+# recomputed as the weighted mean share of all training points in the leaf
+# (forest_predict())
 fit_forest <- function(data, crop_col, predictors, threads, importance = "none") {
-  ranger::ranger(
-    x = as.data.frame(data[predictors]), y = data[[crop_col]] / data$arable_years,
-    case.weights = data$arable_years, num.trees = 300, min.node.size = 50,
+  x <- as.data.frame(data[predictors])
+  y <- data[[crop_col]] / data$arable_years
+  w <- data$arable_years
+  model <- ranger::ranger(
+    x = x, y = y, case.weights = w, num.trees = 300, min.node.size = 50,
     importance = importance, num.threads = threads, seed = 1
   )
+  nodes <- predict(model, x, type = "terminalNodes", num.threads = threads)$predictions
+  model$weighted_leaves <- map(seq_len(ncol(nodes)), \(t) {
+    sums <- rowsum(cbind(w * y, w), nodes[, t])
+    set_names(sums[, 1] / sums[, 2], rownames(sums))
+  })
+  model
+}
+
+forest_predict <- function(model, data, predictors, threads = 1) {
+  nodes <- predict(model, as.data.frame(data[predictors]), type = "terminalNodes",
+                   num.threads = threads)$predictions
+  rowMeans(vapply(seq_along(model$weighted_leaves),
+                  \(t) model$weighted_leaves[[t]][as.character(nodes[, t])],
+                  numeric(nrow(data))), na.rm = TRUE)
 }
 
 # weighted R^2 of predicted shares
@@ -202,7 +237,7 @@ fit_crop_models <- function(model_data, crop, definitions) {
       fold = k,
       point = test$point,
       gam = as.numeric(predict(gam, test, type = "response")),
-      forest = predict(forest, as.data.frame(test[predictors]))$predictions,
+      forest = forest_predict(forest, test, predictors, threads),
       observed = share[!train], w = test$arable_years
     )
   }) |>
@@ -221,6 +256,8 @@ fit_crop_models <- function(model_data, crop, definitions) {
   gam <- fit_gam(data, crop_col, numeric, categorical, threads)
   forest <- fit_forest(data, crop_col, predictors, threads, importance = "permutation")
   performance$deviance_explained <- 1 - gam$deviance / gam$null.deviance
+  # dispersion: the variance relative to the binomial (1: binomial)
+  performance$dispersion <- gam$sig2
   # concurvity (the nonlinear analogue of collinearity): per term the share
   # of it that the other terms can reproduce (mgcv's "estimate", from the
   # fitted curves; the "worst" case is near 1 for nearly every term with the
@@ -233,6 +270,22 @@ fit_crop_models <- function(model_data, crop, definitions) {
                        concurvity = as.numeric(concurvity)) |>
     filter(variable != "para")
 
+  # spatial confounding: the GAM again with a smooth of the coordinates; per
+  # property its mean |term| with the location against without. Near 1: the
+  # effect holds within regions; well below 1: it partly stands for the
+  # region (farm structure, history, processing plants); above 1: the
+  # property follows the location so closely (e.g. a north-south gradient)
+  # that the two split their effect arbitrarily
+  gam_location <- fit_gam(data, crop_col, numeric, categorical, threads, location = TRUE)
+  terms_location <- predict(gam_location, type = "terms")
+  location <- tibble(
+    variable = str_remove_all(colnames(terms_location), "^s\\(|\\)$"),
+    shap_location = colMeans(abs(sweep(terms_location, 2, colMeans(terms_location))))
+  )
+  # the share of the location smooth in the summed mean |terms|
+  performance$location_share <- location$shap_location[location$variable == "x_km,y_km"] /
+    sum(location$shap_location)
+
   # GAM SHAP values: the centred terms (link scale); a categorical property
   # is one term
   terms <- predict(gam, type = "terms")
@@ -242,6 +295,8 @@ fit_crop_models <- function(model_data, crop, definitions) {
     variable = term_names,
     shap = colMeans(abs(sweep(terms, 2, colMeans(terms))))
   ) |>
+    left_join(location |> filter(variable != "x_km,y_km"), by = "variable") |>
+    mutate(location_ratio = shap_location / shap) |>
     full_join(
       tibble(variable = names(forest$variable.importance),
              permutation = pmax(forest$variable.importance, 0)),
@@ -251,7 +306,7 @@ fit_crop_models <- function(model_data, crop, definitions) {
 
   # response curves of the numeric properties: the share of years with the
   # crop over the 2nd-98th percentile, the other properties at their median
-  # or most frequent class
+  # or most frequent class, with the 95 % band of the GAM
   typical <- data[1, predictors]
   for (n in numeric) typical[[n]] <- median(data[[n]])
   for (n in categorical) typical[[n]] <- factor(names(which.max(table(data[[n]]))),
@@ -260,8 +315,10 @@ fit_crop_models <- function(model_data, crop, definitions) {
     grid <- seq(quantile(data[[n]], 0.02), quantile(data[[n]], 0.98), length.out = 40)
     new <- typical[rep(1, length(grid)), ]
     new[[n]] <- grid
-    tibble(value = crop, variable = n, x = grid,
-           share = as.numeric(predict(gam, new, type = "response")))
+    p <- predict(gam, new, type = "link", se.fit = TRUE)
+    tibble(value = crop, variable = n, x = grid, share = plogis(as.numeric(p$fit)),
+           lower = plogis(as.numeric(p$fit - 1.96 * p$se.fit)),
+           upper = plogis(as.numeric(p$fit + 1.96 * p$se.fit)))
   }) |>
     list_rbind()
 
@@ -409,16 +466,20 @@ plot_site_models <- function(model_files, model_data, variables, definitions, le
     ggplot(aes(x, share)) +
     geom_hline(aes(yintercept = national), linetype = "dashed", colour = "grey50",
                linewidth = 0.3) +
+    geom_ribbon(aes(ymin = lower, ymax = upper, fill = colour), alpha = 0.2) +
     geom_line(aes(colour = colour), linewidth = 0.9) +
     scale_colour_identity() +
-    scale_y_continuous(labels = scales::label_percent(accuracy = 1), limits = c(0, NA)) +
+    scale_fill_identity() +
+    # (no fixed accuracy: rare crops, e.g. potatoes, need decimals)
+    scale_y_continuous(labels = scales::label_percent(), limits = c(0, NA)) +
     facet_wrap(~panel, ncol = 4, scales = "free") +
     labs(
       title = "How the crop share changes along its most important properties",
       subtitle = str_glue(
         "GAM response curves: share of years with the crop along each of the crop's four most ",
-        "important properties (2nd to 98th percentile), the others at their median; dashed: ",
-        "the crop's share on all arable land. {sample_text}."
+        "important properties (2nd to 98th percentile), the others at their median, with the ",
+        "95% confidence band (quasibinomial); dashed: the crop's share on all arable land. ",
+        "{sample_text}."
       ),
       caption = caption_models, x = NULL, y = "Share of years with the crop"
     ) +

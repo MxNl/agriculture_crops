@@ -22,47 +22,46 @@ flowchart TB
   classDef step fill:#f1f5f9,stroke:#cbd5e1,stroke-width:1px,color:#1f2937
   classDef rule fill:#fef3c7,stroke:#f2cf6b,stroke-width:1px,color:#713f12
   classDef out fill:#d1fae5,stroke:#86d9b9,stroke-width:1px,color:#064e3b
-  classDef key fill:#ffffff,stroke:#ffffff,color:#64748b
 
-  ftw[("D2 · Fields of the World: latest edition per state")]:::data
-  editions[("D3 · Fields of the World, yearly editions: BB 2010–2026, NW 2019–2026")]:::data
+  ftw[("D2 · Fields of the World: latest edition per state, and the field blocks of BB and NI for comparison")]:::data
+  editions[("D3 · Fields of the World, yearly editions: BB 2010–2023 and 2026, NW 2019–2023 and 2026")]:::data
 
-  subgraph prep ["Field table per state · ADR 7, 9"]
+  subgraph prep [" "]
     direction TB
-    units("Each state's unit as published: fields (BB, NI, NW, SL), reference parcels (BY, HE), field blocks (SH, SN, ST, TH; not converted)"):::step
+    units("<b>Field table per state · ADR 7, 9</b><br>Each state's unit as published: fields (BB, NI, NW, SL), reference parcels (BY, HE), field blocks (SH, SN, ST, TH; not converted)"):::step
     table("Area and perimeter from the geometry; land use from the state's codes"):::step
-    fmin{{"Area ≥ 0.1 ha"}}:::rule
-    units --> table --> fmin
+    units --> table
   end
-
-  arable{{"Arable land only · ADR 8"}}:::rule
-
-  subgraph measures ["Measures · ADR 6, 10, 14"]
-    direction TB
-    hex("25 km² hexagons by centroid, ≥ 20 polygons"):::step
-    med("Median field size, also relative to the national median; field edges per ha"):::step
-    typical("Area-weighted median: the field the typical hectare lies in"):::step
-    pick("Hexagons at the 10th, 50th and 90th percentile"):::step
-    hex --> med --> pick
-  end
-
-  o1(["Field size and field edge maps"]):::out
-  o2(["Share of arable land by field size"]):::out
-  o3(["Example windows with the real polygons"]):::out
-  o4(["Arable land and grassland side by side"]):::out
-  ts("Same field table per edition · ADR 13"):::step
-  o5(["Field sizes over time"]):::out
 
   d6[("D6 · Field tables per state")]:::data
+  fmin{{"Area ≥ 0.1 ha; arable land only · ADR 8"}}:::rule
+  both{{"Area ≥ 0.1 ha; arable land and grassland"}}:::rule
+
+  subgraph measures [" "]
+    direction TB
+    hex("<b>Measures · ADR 6, 10, 14</b><br>25 km² hexagons by centroid, ≥ 20 arable polygons"):::step
+    med("Median field size, also relative to the median of the covered states; field edges per ha"):::step
+    pick("Per unit the hexagons at the 10th, 50th and 90th percentile (≥ 60 % arable land, one state)"):::step
+    o1(["Field size and field edge maps, size distributions per state"]):::out
+    o3(["4 × 4 km windows with the real polygons"]):::out
+    hex --> med --> o1
+    med --> pick --> o3
+  end
+  typical("Per state the area-weighted median: the field the typical hectare lies in"):::step
+
+  o2(["Share of arable land by field size, with the field blocks"]):::out
+  o4(["Arable land and grassland side by side"]):::out
+  ts("Same field table per edition · ADR 13"):::step
+  o5(["Median field sizes over time, arable land and grassland"]):::out
+
   ftw --> units
-  fmin --> d6
-  d6 --> arable
-  d6 --> o4
-  arable --> hex
-  arable --> typical
-  med --> o1
+  table --> d6
+  d6 --> fmin
+  d6 --> both
+  fmin --> hex
+  fmin --> typical
   typical --> o2
-  pick --> o3
+  both --> o4
   editions --> ts --> o5
 
   linkStyle default stroke-width:1.2px

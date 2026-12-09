@@ -1,6 +1,9 @@
 # Comparisons of the strata (R/site_strata.R): between the scenarios, and with
-# the soil-climate regions (Boden-Klima-Raeume) of the JKI (Rossberg et al.
-# 2007), whose map is on the fileshare (bkr_path, region names in bkr_field).
+# existing regionalisations (reference_regions()): the soil-climate regions
+# (Boden-Klima-Raeume) of the JKI (Rossberg et al. 2007; bkr_path, region
+# names in bkr_field), and the CEPI regions, soil-climate regions combined
+# with the pesticide intensity (cepi_path, cepi_field; on the share, so the
+# path is set in definitions.local.yml)
 #
 # - agreement of two partitions of the hexagons: adjusted Rand index (ARI;
 #   0 = as by chance, 1 = identical) and Cramer's V of their cross-table
@@ -8,8 +11,9 @@
 #   scenario) with the largest overlap, as Jaccard index of their arable
 #   area (overlap / union; 1 = same shape)
 #
-# Plots: plots/site_strata_scenarios_<a>_vs_<b>.png (the pairs of
-# site_strata_comparisons), plots/site_strata_bkr_<scenario>.png
+# Plots: plots/09_strata/compare-scenarios_<a>_vs_<b>.png (the pairs of
+# site_strata_comparisons), plots/09_strata/compare-bkr_<scenario>.png,
+# plots/09_strata/compare-cepi_<scenario>.png
 
 # Tableau 10 (extended to 12): clearly distinct colours for the strata
 strata_colours <- function(k) {
@@ -170,32 +174,59 @@ compare_strata_scenarios <- function(site_strata, scenarios, definitions, states
       )
   })
   walk2(plots, pairs, \(p, pair) {
-    save_plot(str_glue("plots/09_strata/site_strata_scenarios_{pair[1]}_vs_{pair[2]}.png"), p, width = 18,
+    save_plot(str_glue("plots/09_strata/compare-scenarios_{pair[1]}_vs_{pair[2]}.png"), p, width = 18,
               height = 10, dpi = 300, bg = "white")
   })
   logged_plots()
 }
 
-# the soil-climate regions on the fileshare (target bkr_file)
-bkr_file <- function(definitions) {
-  path <- file.path(definitions$fileshare_root, definitions$bkr_path)
-  if (!file.exists(path)) {
-    stop("Soil-climate regions (Boden-Klima-Raeume) not on the fileshare: ", path,
-         ". Set bkr_path in definitions.yml.")
+# the regionalisations the strata are compared with: settings prefix, file
+# prefix of the plots, names and source
+reference_regions <- function(kind) {
+  list(
+    bkr = list(
+      name = "soil-climate regions",
+      long = "soil-climate regions (Boden-Klima-R\u00E4ume, Ro\u00DFberg et al. 2007)",
+      caption = "Soil-climate regions: JKI (Ro\u00DFberg, Michel, Graf, Neukampf 2007)."
+    ),
+    cepi = list(
+      name = "CEPI regions",
+      long = "CEPI regions (soil-climate regions combined with the pesticide intensity)",
+      caption = "CEPI regions: JKI (soil-climate regions and pesticide intensity)."
+    )
+  )[[kind]]
+}
+
+# the map of a regionalisation (targets bkr, cepi): bkr_path relative to
+# fileshare_root, cepi_path absolute (on the share of the PAPA data)
+regions_file <- function(definitions, kind) {
+  path <- definitions[[str_c(kind, "_path")]]
+  if (kind == "bkr") path <- file.path(definitions$fileshare_root, path)
+  if (is.null(path) || !file.exists(path)) {
+    stop("Map of the ", reference_regions(kind)$name, " not found: ", path, ". Set ", kind,
+         "_path in definitions.local.yml.")
   }
   path
 }
 
-compare_strata_bkr <- function(site_strata, scenarios, bkr, definitions, states) {
+compare_strata_regions <- function(site_strata, scenarios, regions_path, definitions, states,
+                                   kind) {
   use_context(definitions, states = states)
   start_plot_log()
-  regions <- st_read(bkr, quiet = TRUE)
-  if (!definitions$bkr_field %in% names(regions)) {
-    stop("Field ", definitions$bkr_field, " not in ", bkr, "; fields: ",
-         str_flatten_comma(setdiff(names(regions), attr(regions, "sf_column"))))
+  ref <- reference_regions(kind)
+  regions <- st_read(regions_path, quiet = TRUE)
+  fields <- setdiff(names(regions), attr(regions, "sf_column"))
+  # the field with the region: the setting, or else the first one whose name
+  # contains the kind (e.g. "CEPI"), or else the first field
+  field <- definitions[[str_c(kind, "_field")]] %||%
+    c(fields[str_detect(fields, regex(kind, ignore_case = TRUE))], fields)[1]
+  if (!field %in% fields) {
+    stop("Field ", field, " not in ", regions_path, "; fields: ", str_flatten_comma(fields))
   }
+  message(ref$name, ": field ", field, " (fields: ", str_flatten_comma(fields), ")")
   regions <- regions |>
-    select(region = all_of(definitions$bkr_field)) |>
+    select(region = all_of(field)) |>
+    filter(!is.na(region)) |>
     mutate(region = as.character(region)) |>
     st_transform(st_crs(states)) |>
     st_make_valid() |>
@@ -231,7 +262,7 @@ compare_strata_bkr <- function(site_strata, scenarios, bkr, definitions, states)
       geom_sf(data = region_lines, colour = "grey10", linewidth = 0.3) +
       scale_fill_manual(values = colours, name = "Stratum") +
       coord_sf(datum = NA) +
-      labs(title = "Strata (colours) and soil-climate regions (lines)") +
+      labs(title = str_glue("Strata (colours) and {ref$name} (lines)")) +
       theme_maps() +
       theme(legend.position = "bottom")
     plot_match <- match |>
@@ -242,30 +273,30 @@ compare_strata_bkr <- function(site_strata, scenarios, bkr, definitions, states)
       scale_fill_manual(values = colours) +
       scale_x_continuous(limits = c(0, 1), expand = expansion(c(0, 0.05))) +
       labs(x = "Jaccard index with the best-matching region (label: share of the stratum in it)",
-           y = NULL, title = "Best-matching soil-climate region per stratum") +
+           y = NULL, title = str_glue("Best-matching region per stratum ({ref$name})")) +
       theme_charts()
 
     plot <- (plot_map | plot_match) +
       plot_layout(widths = c(1.2, 1)) +
       plot_annotation(
-        title = str_glue("Strata ({name}) and the soil-climate regions of the JKI"),
+        title = str_glue("Strata ({name}) and the {ref$name}"),
         subtitle = str_glue(
-          "{k} strata vs {n_regions} soil-climate regions (Boden-Klima-R\u00E4ume, Ro\u00DFberg et ",
-          "al. 2007), per hexagon of {definitions$site_strata_hex_km2} km\u00B2 (region of its ",
+          "{k} strata vs {n_regions} {ref$long}, per hexagon of ",
+          "{definitions$site_strata_hex_km2} km\u00B2 (region of its ",
           "centre). Adjusted Rand index {round(ari, 2)} (0 = as by chance, 1 = identical), ",
           "Cramer's V {round(v, 2)}. Jaccard index: overlap / union of the arable area of a ",
-          "stratum and a region (1 = same shape). As the regions are more numerous, a stratum ",
-          "typically combines several regions."
+          "stratum and a region (1 = same shape). Where the regions are more numerous, a ",
+          "stratum typically combines several regions."
         ),
-        caption = "Soil-climate regions: JKI (Ro\u00DFberg, Michel, Graf, Neukampf 2007).",
+        caption = ref$caption,
         theme = theme_charts()
       )
-    save_plot(str_glue("plots/09_strata/site_strata_bkr_{name}.png"), plot, width = 20, height = 12,
+    save_plot(str_glue("plots/09_strata/compare-{kind}_{name}.png"), plot, width = 20, height = 12,
               dpi = 300, bg = "white")
     tibble(scenario = name, ari = ari, cramers_v = v)
   }) |>
     list_rbind()
-  message("Strata vs soil-climate regions:\n",
+  message("Strata vs ", ref$name, ":\n",
           str_flatten(str_c("  ", stats$scenario, ": ARI ", round(stats$ari, 2),
                             ", Cramer's V ", round(stats$cramers_v, 2)), "\n"))
   logged_plots()

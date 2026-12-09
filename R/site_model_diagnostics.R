@@ -14,6 +14,15 @@
 #   3. concurvity of the GAM terms (mgcv "estimate", mean over the crops):
 #      how far a property's curve can be reproduced by the other properties;
 #      > 0.8: its curve is not well identified and must be read with care
+#   4. spatial confounding: per crop and property the mean |SHAP| of the GAM
+#      with a smooth of the coordinates against without; well below 1: the
+#      property partly stands for the region, well above 1: it splits its
+#      effect with the location arbitrarily (e.g. radiation, a north-south
+#      gradient)
+# - plots/08_site_models/site_models_r2_scales.png: R^2 of the sample points
+#   and of hexagons of site_model_r2_hex_km2, overall and per fold: how far
+#   the noise of single fields (the rotation of the farm) hides the fit at
+#   the scale of the strata; calibration of the hexagons
 # - plots/08_site_models/site_models_residuals.png: observed - predicted
 #   share (out-of-block GAM predictions) per hexagon, relative to the crop's
 #   national share; clusters show regions
@@ -27,6 +36,20 @@ morans_i <- function(x, nb) {
   w <- sum(lengths(nb))
   cross <- sum(map_dbl(seq_along(nb), \(i) z[i] * sum(z[nb[[i]]])))
   length(x) / w * cross / sum(z^2)
+}
+
+# R^2 of the out-of-block predictions summed to hexagons: cv (point, value,
+# fold, observed, w, gam, forest; R/site_models.R), points (point, hex);
+# hexagons with >= min_points sample points; per crop, or per crop and fold
+hexagon_r2 <- function(cv, points, min_points = 20, by = "value") {
+  cv |>
+    left_join(points |> select(point, hex), by = "point") |>
+    filter(!is.na(hex)) |>
+    summarise(points = n(), observed = sum(observed * w), gam = sum(gam * w),
+              forest = sum(forest * w), w = sum(w), .by = all_of(c(by, "hex"))) |>
+    filter(points >= min_points) |>
+    summarise(r2_gam = weighted_r2(observed / w, gam / w, w),
+              r2_forest = weighted_r2(observed / w, forest / w, w), .by = all_of(by))
 }
 
 plot_model_diagnostics <- function(model_files, model_data, variables, definitions, legend_file,
@@ -47,7 +70,8 @@ plot_model_diagnostics <- function(model_files, model_data, variables, definitio
     mutate(
       class = fct_inorder(class),
       crop_label = str_c("{", colour, " \u25A0} ", class, " (deviance explained ",
-                         scales::label_percent(accuracy = 1)(deviance_explained), ")"),
+                         scales::label_percent(accuracy = 1)(deviance_explained),
+                         ", dispersion ", scales::label_number(accuracy = 0.1)(dispersion), ")"),
       crop_label = factor(crop_label, levels = rev(crop_label))
     )
   element_crops <- marquee::element_marquee(
@@ -71,12 +95,10 @@ plot_model_diagnostics <- function(model_files, model_data, variables, definitio
     left_join(points |> select(point, hex), by = "point") |>
     filter(!is.na(hex)) |>
     summarise(points = n(), observed = sum(observed * w), predicted = sum(gam * w),
-              forest = sum(forest * w), w = sum(w), .by = c(value, hex)) |>
+              w = sum(w), .by = c(value, hex)) |>
     filter(points >= min_points) |>
     mutate(residual = (observed - predicted) / w)
-  hex_r2 <- hex_res |>
-    summarise(r2_gam = weighted_r2(observed / w, predicted / w, w),
-              r2_forest = weighted_r2(observed / w, forest / w, w), .by = value)
+  hex_r2 <- hexagon_r2(cv, points, min_points)
   levels_r2 <- c("Sample points, all folds", "Sample points, each fold",
                  str_glue("Hexagons of {definitions$site_residual_hex_km2} km\u00B2"))
 
@@ -151,9 +173,48 @@ plot_model_diagnostics <- function(model_files, model_data, variables, definitio
     theme_charts() +
     theme(legend.position = "top", plot.title = element_text(size = rel(0.9)))
 
-  plot_diagnostics <- ((plot_r2 | plot_concurvity) + plot_layout(widths = c(1, 1.1))) /
+  # 4. spatial confounding: the ratio of the mean |SHAP| with a smooth of the
+  # coordinates to that without, per crop and property (log scale)
+  location <- map(results, "importance") |>
+    list_rbind() |>
+    filter(!is.na(location_ratio)) |>
+    left_join(variables |> select(variable = name, short), by = "variable") |>
+    left_join(crops |> select(value, class, location_share), by = "value") |>
+    mutate(
+      short = factor(coalesce(short, variable), levels = levels(conc$short)),
+      crop = str_c(str_wrap(str_replace_all(class, "/", "/ "), 10), "\n", scales::label_percent(accuracy = 1)(location_share)),
+      crop = factor(crop, levels = unique(crop[order(match(value, crops$value))])),
+      ratio = pmin(pmax(location_ratio, 1 / 4), 4),
+      # light text on the dark ends of the scale
+      text_colour = if_else(abs(log2(ratio)) > 1.2, "white", "grey15")
+    )
+  plot_location <- location |>
+    ggplot(aes(crop, short, fill = ratio)) +
+    geom_tile(colour = "white", linewidth = 0.4) +
+    geom_text(aes(label = if_else(location_ratio >= 10, "> 10",
+                                  scales::label_number(accuracy = 0.1)(location_ratio)),
+                  colour = text_colour), size = 2.4) +
+    scale_colour_identity() +
+    scale_fill_gradientn(
+      colours = scico::scico(256, palette = definitions$field_palette_ratio),
+      trans = "log2", limits = c(1 / 4, 4), breaks = c(1 / 4, 1 / 2, 1, 2, 4),
+      labels = c("\u2264 \u00BC", "\u00BD", "1", "2", "\u2265 4"),
+      name = "|SHAP| with / without location"
+    ) +
+    scale_x_discrete(position = "top") +
+    labs(x = NULL, y = NULL,
+         title = "Spatial confounding: effect with a smooth of the location against without",
+         subtitle = "Below the crop: the location's share of the effects") +
+    theme_charts() +
+    theme(legend.position = "bottom", legend.key.width = unit(1.5, "cm"),
+          legend.title.position = "top", panel.grid = element_blank(),
+          axis.text.x.top = element_text(size = rel(0.7), lineheight = 0.9),
+          plot.title = element_text(size = rel(0.9)), plot.subtitle = element_text(size = rel(0.75)))
+
+  plot_diagnostics <- ((plot_r2 | plot_concurvity | plot_location) +
+                         plot_layout(widths = c(1, 0.9, 1.3))) /
     plot_calibration +
-    plot_layout(heights = c(1.2, 1)) +
+    plot_layout(heights = c(1.3, 1)) +
     plot_annotation(
       title = "Diagnostics of the models of the crop locations",
       subtitle = str_glue(
@@ -166,12 +227,111 @@ plot_model_diagnostics <- function(model_files, model_data, variables, definitio
         "the strata). A forest R\u00B2 well above the GAM's points to interactions the additive ",
         "GAM misses; a wide spread of the folds to regions the models transfer poorly to. ",
         "Concurvity (mgcv, \"estimate\") > 0.8: the curve of the property is not well ",
-        "separated from the others."
+        "separated from the others. Dispersion: the variance against a binomial one (years at a ",
+        "point are not independent; quasibinomial GAM). Spatial confounding: the GAM refitted ",
+        "with a smooth of the coordinates (location: its share of the effects); a ratio near 1: ",
+        "the property acts within the regions, well below 1: it partly stands for the region ",
+        "(farm structure, processing plants), well above 1: it shares a gradient with the ",
+        "location and the two split their effect arbitrarily."
       ),
       caption = caption_models,
       theme = theme_charts()
     )
-  save_plot("plots/08_site_models/site_models_diagnostics.png", plot_diagnostics, width = 20,
+  save_plot("plots/08_site_models/site_models_diagnostics.png", plot_diagnostics, width = 26,
+            height = 17, dpi = 300, bg = "white")
+
+  # 5. R^2 against the scale: the sample points and hexagons of
+  # site_model_r2_hex_km2, overall and per fold
+  scales_km2 <- sort(as.numeric(definitions$site_model_r2_hex_km2))
+  hex_points <- map(scales_km2, \(a) data |> mutate(hex = point_hexagons(data, states, a)))
+  # the minimum number of points in proportion to the area (else only the
+  # densest arable regions keep their small hexagons)
+  scale_min <- pmax(5, round(min_points * scales_km2 / definitions$site_residual_hex_km2))
+  scale_levels <- c("Points", str_glue("{scales_km2} km\u00B2"))
+  r2_scales <- bind_rows(
+    performance |> select(value, r2_gam, r2_forest) |> mutate(scale = scale_levels[1]),
+    pmap(list(hex_points, scale_levels[-1], scale_min), \(p, l, m) hexagon_r2(cv, p, m) |>
+           mutate(scale = l)) |> list_rbind()
+  ) |>
+    mutate(fold = NA_integer_)
+  r2_scales_folds <- bind_rows(
+    folds |> select(value, fold, r2_gam, r2_forest) |> mutate(scale = scale_levels[1]),
+    pmap(list(hex_points, scale_levels[-1], scale_min), \(p, l, m) hexagon_r2(
+      cv, p, m, by = c("value", "fold")
+    ) |>
+      mutate(scale = l)) |> list_rbind()
+  )
+  scale_long <- \(d) model_long(d) |>
+    mutate(scale = factor(scale, levels = scale_levels)) |>
+    left_join(crops |> select(value, class, colour), by = "value") |>
+    mutate(class = factor(class, levels = levels(crops$class)))
+  crop_colours <- set_names(crops$colour, crops$class)
+  plot_scales <- ggplot(scale_long(r2_scales), aes(scale, r2, colour = class, group = class)) +
+    geom_hline(yintercept = 0, colour = "grey60") +
+    geom_point(data = scale_long(r2_scales_folds), size = 0.9, alpha = 0.35,
+               position = position_dodge(width = 0.5)) +
+    geom_line(position = position_dodge(width = 0.5), linewidth = 0.7) +
+    geom_point(position = position_dodge(width = 0.5), size = 2.2) +
+    scale_colour_manual(values = crop_colours, name = NULL) +
+    # single folds can fall far below 0 (a region the model transfers poorly to)
+    scale_y_continuous(limits = c(-0.5, 1), oob = scales::squish) +
+    facet_wrap(~model) +
+    labs(x = NULL, y = "R\u00B2 on the held-out blocks",
+         title = str_c("R\u00B2 against the scale (large points: all folds, small: each fold; ",
+                       "below \u22120.5 at the lower edge)")) +
+    theme_charts() +
+    theme(legend.position = "right", plot.title = element_text(size = rel(0.9)))
+
+  # calibration of the hexagons of site_residual_hex_km2: the hexagon shares
+  # in ten bins of equal arable weight
+  hex_calibration <- cv |>
+    left_join(points |> select(point, hex), by = "point") |>
+    filter(!is.na(hex)) |>
+    summarise(points = n(), observed = sum(observed * w) / sum(w), gam = sum(gam * w) / sum(w),
+              forest = sum(forest * w) / sum(w), w = sum(w), .by = c(value, hex)) |>
+    filter(points >= min_points) |>
+    pivot_longer(c(gam, forest), names_to = "model", values_to = "predicted") |>
+    mutate(model = factor(model, levels = c("gam", "forest"), labels = names(model_colours))) |>
+    mutate(bin = findInterval(
+      predicted, weighted_quantile(predicted, w, seq(0.1, 0.9, 0.1)), left.open = TRUE
+    ), .by = c(value, model)) |>
+    summarise(predicted = weighted.mean(predicted, w), observed = weighted.mean(observed, w),
+              .by = c(value, model, bin)) |>
+    left_join(crops |> select(value, class), by = "value")
+  plot_hex_calibration <- hex_calibration |>
+    ggplot(aes(predicted, observed, colour = model)) +
+    geom_abline(colour = "grey60", linetype = "dashed") +
+    geom_line() +
+    geom_point(size = 1.2) +
+    scale_colour_manual(values = model_colours, name = NULL) +
+    scale_x_continuous(labels = scales::label_percent(accuracy = 1)) +
+    scale_y_continuous(labels = scales::label_percent(accuracy = 1)) +
+    facet_wrap(~class, scales = "free", ncol = 5) +
+    labs(x = "Predicted share of the hexagon (out-of-block)", y = "Observed share",
+         title = str_glue("Calibration of the hexagons of {definitions$site_residual_hex_km2} ",
+                          "km\u00B2 (ten bins of equal arable weight)")) +
+    theme_charts() +
+    theme(legend.position = "top", plot.title = element_text(size = rel(0.9)),
+          axis.text = element_text(size = rel(0.7)))
+
+  plot_r2_scales <- (plot_scales / plot_hex_calibration) +
+    plot_layout(heights = c(1, 1.1)) +
+    plot_annotation(
+      title = "How well the models predict the crops at the scale of the strata",
+      subtitle = str_glue(
+        "Out-of-block predictions of the spatial cross-validation, summed per hexagon (\u2265 ",
+        "{str_flatten_comma(str_c(scale_min, ' (', scales_km2, ' km\u00B2)'))} sample points; ",
+        "small hexagons hold few points, so their observed share is noisy too). A sample point is one field, whose crop also follows the ",
+        "farm's rotation and decisions no site property can predict; summed to hexagons, this ",
+        "noise averages out and the R\u00B2 shows how well the models reproduce the crop share ",
+        "of a region, the scale of the strata (hexagons of {definitions$site_strata_hex_km2} ",
+        "km\u00B2). The strata weight each crop's model by this R\u00B2 at their hexagon ",
+        "size. The DLR map's own errors (map F1 per crop, in the importance chart) also limit the achievable R\u00B2."
+      ),
+      caption = caption_models,
+      theme = theme_charts()
+    )
+  save_plot("plots/08_site_models/site_models_r2_scales.png", plot_r2_scales, width = 20,
             height = 16, dpi = 300, bg = "white")
 
   # 4. residual maps

@@ -47,9 +47,10 @@ tar_source("R")
 # (maps, downloads) are only hashed again when their time stamp changes
 # (needs targets >= 1.8.0)
 workers <- read_definitions("definitions.yml")$workers %||% 1
-# the comparison with the soil-climate regions only where their map is
-# available (bkr_compare in definitions.yml)
+# the comparisons with the soil-climate regions and the CEPI regions only
+# where their maps are available (bkr_compare, cepi_compare)
 compare_bkr <- isTRUE(read_definitions("definitions.yml")$bkr_compare)
+compare_cepi <- isTRUE(read_definitions("definitions.yml")$cepi_compare)
 # the pesticide scenarios need the PAPA data (papa_strata, papa_root in
 # definitions.local.yml)
 use_papa <- isTRUE(read_definitions("definitions.yml")$papa_strata)
@@ -347,10 +348,19 @@ list(
   ),
   if (compare_bkr) list(
     tar_target(settings_bkr, pick_settings(definitions, c("fileshare_root", "bkr_path"))),
-    tar_target(bkr, bkr_file(settings_bkr), format = "file"),
+    tar_target(bkr, regions_file(settings_bkr, "bkr"), format = "file"),
     tar_target(
       plots_strata_bkr,
-      compare_strata_bkr(site_strata, strata_scenarios, bkr, definitions, states),
+      compare_strata_regions(site_strata, strata_scenarios, bkr, definitions, states, "bkr"),
+      format = "file"
+    )
+  ) else list(),
+  if (compare_cepi) list(
+    tar_target(settings_cepi, pick_settings(definitions, c("cepi_path", "cepi_field"))),
+    tar_target(cepi, regions_file(settings_cepi, "cepi"), format = "file"),
+    tar_target(
+      plots_strata_cepi,
+      compare_strata_regions(site_strata, strata_scenarios, cepi, definitions, states, "cepi"),
       format = "file"
     )
   ) else list(),

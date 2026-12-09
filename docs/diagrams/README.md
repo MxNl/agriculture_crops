@@ -11,6 +11,9 @@ next to each. The numbers in brackets refer to the decision records in
 | 3 | [`field_crops.mmd`](field_crops.mmd) | crops of the field polygons, validation and crop diversity |
 | 4 | [`specialty_regions.mmd`](specialty_regions.mmd) | regions specialised in one crop (Thünen crop type map) |
 | 5 | [`pipeline.mmd`](pipeline.mmd) | the main steps of the targets pipeline and their inputs |
+| 6 | [`site_profiles.mmd`](site_profiles.mmd) | sample of arable pixels, site data, site profiles and overview of the crops |
+| 7 | [`site_models.mmd`](site_models.mmd) | models of the crop locations (GAM, random forest) and their validation |
+| 8 | [`site_strata.mmd`](site_strata.mmd) | strata for the field-site selection, with the pesticide load (PAPA) |
 
 Node types: data (blue cylinders), method steps (grey boxes), criteria such
 as filters and thresholds (yellow hexagons) and results, i.e. plots (green
@@ -23,12 +26,16 @@ traced to where it comes from.
 
 | ID | Dataset | Origin |
 |---|---|---|
-| D1 | DLR CropTypes maps, 10 m, 2017–2024, reprojected to one grid | source data (ADR 1) |
+| D1 | DLR CropTypes maps v2.1, 10 m, 2017–2025, reprojected to one grid | source data (ADR 1, 23) |
 | D2 | Fields of the World, latest edition per state | source data (ADR 7) |
 | D3 | Fields of the World, yearly editions (BB, NW), incl. declared crops | source data (ADR 11, 13) |
 | D4 | Thünen crop type map 2026 | source data (ADR 15) |
 | D5 | Class counts per 500 m cell and year, crop sequence of every pixel | created in chart 1 from D1 (ADR 3) |
 | D6 | Field tables per state | created in chart 2 from D2 (ADR 7) |
+| D7 | Site table: per sample point the class of every year, site properties and drivers | created in chart 6 from D1 and the site data (ADR 17, 18, 21) |
+| D8 | Model results per crop: importance, response curves, out-of-block predictions | created in chart 7 from D7 (ADR 22) |
+| D9 | JKI PAPA surveys: active substance per crop, year and group (confidential) | source data (ADR 26) |
+| D10 | Strata per scenario and their export for the Quarto map | created in chart 8 from D7, D8 and D9 (ADR 24, 26) |
 
 The charts use the plot font Noto Sans Display (set in the `config` block
 of each file). Where it is not installed, the browser falls back to its

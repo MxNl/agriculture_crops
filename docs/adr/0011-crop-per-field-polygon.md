@@ -18,7 +18,7 @@ states, the crop has to come from the DLR map (ADR 1).
   inside the polygon (exactextractr).
 - A polygon counts as a single-crop polygon if one crop covers at least
   `field_crop_min_share` (75 %); only these enter the crop analyses.
-- The latest DLR year (2024) is used with the latest field editions, which
+- The latest DLR year (2025) is used with the latest field editions, which
   are partly newer; this assumes the polygons change little between years.
 - Validation: for editions with declared crops (Brandenburg and North
   Rhine-Westphalia 2023, same year as a DLR map), the declared HCAT crops are

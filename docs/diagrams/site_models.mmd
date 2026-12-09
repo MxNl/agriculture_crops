@@ -1,0 +1,63 @@
+---
+title: "7 · Models of the crop locations"
+config:
+  theme: base
+  themeVariables:
+    fontFamily: Noto Sans Display
+    fontSize: 15px
+    primaryTextColor: "#1f2937"
+    lineColor: "#94a3b8"
+    clusterBkg: "#f8fafc"
+    clusterBorder: "#e2e8f0"
+    titleColor: "#475569"
+  flowchart:
+    wrappingWidth: 230
+    padding: 16
+    nodeSpacing: 36
+    rankSpacing: 42
+    curve: basis
+---
+flowchart TB
+  classDef data fill:#dbeafe,stroke:#93c5fd,stroke-width:1px,color:#1e3a5f
+  classDef step fill:#f1f5f9,stroke:#cbd5e1,stroke-width:1px,color:#1f2937
+  classDef rule fill:#fef3c7,stroke:#f2cf6b,stroke-width:1px,color:#713f12
+  classDef out fill:#d1fae5,stroke:#86d9b9,stroke-width:1px,color:#064e3b
+
+  d7[("D7 · Site table (chart 6)")]:::data
+
+  subgraph prep [" "]
+    direction TB
+    sample("<b>Model data · ADR 22</b><br>200,000 random points; per crop the share of years with the crop: crop years / arable years"):::step
+    select{{"Numeric: one property per group with |Spearman r| ≥ 0.6, the most distinctive; categorical: of two with Cramér's V ≥ 0.8 the one with more classes; without the drivers and elevation"}}:::rule
+    sample --> select
+  end
+
+  subgraph fit [" "]
+    direction TB
+    gam("<b>Models · ADR 22</b><br>GAM (quasibinomial): one smooth per numeric property, categorical properties as random effects"):::step
+    forest("Random forest, weighted by the arable years, leaves as weighted means"):::step
+    o1(["Importance (mean |SHAP|, permutation) and response curves with 95 % bands"]):::out
+    gam --> o1
+    forest --> o1
+  end
+
+  subgraph check [" "]
+    direction TB
+    cv("<b>Validation · ADR 22</b><br>Spatial cross-validation: 50 km blocks in 5 folds"):::step
+    r2("R² of the points and of hexagons of 25, 100 and 400 km²"):::step
+    diag("Calibration, concurvity, dispersion, GAM with a smooth of the location, residual maps with Moran's I"):::step
+    o2(["Diagnostics and R² against the scale"]):::out
+    cv --> r2 --> o2
+    cv --> diag --> o2
+  end
+
+  d8[("D8 · Model results per crop: importance, curves, out-of-block predictions")]:::data
+
+  d7 --> sample
+  select --> gam
+  select --> forest
+  select --> cv
+  fit --> d8
+  check --> d8
+
+  linkStyle default stroke-width:1.2px

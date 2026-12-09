@@ -28,25 +28,25 @@ days). The findings also need maps.
 - Redundancy: numeric properties correlated by |Spearman r| ≥
   `site_redundancy_r` (0.8) form a group (complete linkage); per crop only
   the most distinctive property of a group is ranked.
-- Rank grid (`plots/site_rank_grid.png`): crops × ranks 1 to `site_rank_n`
+- Rank grid (`plots/06_site_profiles/site_rank_grid.png`): crops × ranks 1 to `site_rank_n`
   (8), each cell the property with direction (↑/↓ or the most
   over-represented class), its importance, coloured by theme (soil, terrain,
   climate, hydrology), darker = more important.
-- Site niches (`plots/site_niches.png`): the shift heat map with crops and
+- Site niches (`plots/06_site_profiles/site_niches.png`): the shift heat map with crops and
   properties ordered by hierarchical clustering (Ward), with dendrograms.
-- Site regions (`plots/site_regions.png`): k-means of the sample points on
+- Site regions (`plots/07_site_maps/site_regions_k<k>.png`, one map per k): k-means of the sample points on
   one environmental property per group (the most distinctive on average,
   values at ≥ 90 % of the points; non-site drivers excluded), as normal
-  scores of their ranks. The number of regions `site_regions_k` (8) is a
+  scores of their ranks. The numbers of regions `site_regions_k` (6 and 10) are a
   choice of resolution: for k = 4–15 (`site_regions_k_range`) the mean
   silhouette width and the share of explained variance are shown
-  (`plots/site_regions_k.png`); "auto" takes the k with the largest
+  (`plots/07_site_maps/site_regions_k_choice.png`); "auto" takes the k with the largest
   silhouette. On a continuum of site conditions without natural groups the
   silhouette falls with k, so "auto" would always take the smallest k. The
   regions are not the soil-climate regions of the JKI (Roßberg et al. 2007);
   a comparison needs their map. The heat map shows the properties with
   ≥ 10 % of their variance between the regions (η²), not a fixed number.
-- Residual maps (`plots/site_residuals.png`): fine site types (k-means,
+- Residual maps (`plots/07_site_maps/site_residuals.png`): fine site types (k-means,
   `site_types_k`, 100) on the same scores; the expected crop years of a
   point are its arable years times the crop's share in its site type over
   all of Germany. Per hexagon (`site_residual_hex_km2`, 100 km²) observed /
@@ -56,7 +56,7 @@ days). The findings also need maps.
   (processing plants, biogas, farm structure) are likely; this leads to the
   non-site drivers and the models.
 
-- Bivariate maps (`plots/site_bivariate.png`): per crop its rank-1 numeric
+- Bivariate maps (`plots/07_site_maps/site_bivariate.png`): per crop its rank-1 numeric
   property, oriented to the direction the crop prefers, and the crop
   share, per hexagon in thirds of the arable land, in a 3 × 3 colour scheme
   (Stevens): crop and preferred site coincide, crop without preferred site

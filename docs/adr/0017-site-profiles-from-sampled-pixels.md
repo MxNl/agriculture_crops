@@ -21,7 +21,7 @@ average different soils or slopes within a cell.
   (`site_sample_n` = 1 000 000 pixels, seed `site_sample_seed`). The sample is
   proportional to the area, so crop shares in the sample estimate the crop
   areas.
-- Keep the class of every year per pixel (2017–2024), so the profiles can
+- Keep the class of every year per pixel (2017–2025), so the profiles can
   count how often a crop grew at a site, not only whether it did in one year.
 - Arable crops are all crops (ADR 2) except the permanent crops vineyard and
   hops (`arable_values`); all of them are analysed, not only the largest.

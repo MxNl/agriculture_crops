@@ -2,10 +2,11 @@
 # a similar site and a similar crop mix (targets site_strata, one branch per
 # scenario of site_strata_scenarios; plots in plots_site_strata).
 #
-# Two levels (scenario texture: {sandy, loamy}): the hexagons first split
-# into sandy (mean sand content >= site_strata_texture_sand, SoilGrids
-# 0-30 cm) and loamy, then Ward within each class with its own number of
-# strata, as the PLAP sites are chosen on sandy and loamy soils.
+# Sandy and loamy apart (scenario setting sandy_loamy_apart: {sandy,
+# loamy}): the hexagons first split into sandy (mean sand content >=
+# site_strata_texture_sand, SoilGrids 0-30 cm) and loamy, then Ward within
+# each class with its own number of strata, as the PLAP sites are chosen on
+# sandy and loamy soils.
 #
 # Scenarios: the crops (the site_map_crops largest plus extra_crops, e.g.
 # potatoes and vegetables for their high pesticide pressure) and their
@@ -18,7 +19,7 @@
 #   environmental property per group of correlated ones) as normal scores of
 #   its ranks; each predictor weighted by its importance in the models of
 #   the crops (mean share of the GAM's |SHAP|, weighted by crop area or
-#   every crop equally)
+#   every crop equally, times the hexagon R^2 of the crop's model)
 # - crop mix: the shares of the crops (years with the crop / arable years),
 #   square-root transformed (Hellinger); with equal weights also
 #   standardised, so every crop counts equally
@@ -30,8 +31,8 @@
 #   silhouette is marked as supported by the data (silhouette_peaks())
 #
 # - results/strata/<scenario>/strata_hexagons.parquet: hexagon, stratum,
-#   arable weight, mean sand content, share of sandy points, texture class
-#   (scenarios with two levels)
+#   arable weight, mean sand content, share of sandy points, class sandy or
+#   loamy (texture; scenarios with sandy and loamy apart)
 # - results/strata/<scenario>/strata_profiles.parquet: stratum x predictor,
 #   mean score
 # - results/strata/<scenario>/strata_crops.parquet: stratum x crop, share,
@@ -61,13 +62,18 @@ site_strata_scenarios <- function(definitions) {
     name = sc$name,
     extra_crops = list(as.integer(unlist(sc$extra_crops))),
     equal_weights = isTRUE(sc$equal_weights),
-    # two levels (texture: {sandy: k_sandy, loamy: k_loamy}): the hexagons
-    # first split into sandy and loamy, then k_sandy and k_loamy strata within
-    k_sandy = as.integer(sc$texture$sandy %||% NA),
-    k_loamy = as.integer(sc$texture$loamy %||% NA),
-    # the number of strata (with texture: their sum), else site_strata_k
-    k = as.integer(if (!is.null(sc$texture)) sc$texture$sandy + sc$texture$loamy
-                   else sc$k %||% definitions$site_strata_k),
+    # sandy and loamy apart (sandy_loamy_apart: {sandy: k_sandy, loamy:
+    # k_loamy}): the hexagons first split into sandy and loamy, then k_sandy
+    # and k_loamy strata within
+    k_sandy = as.integer(sc$sandy_loamy_apart$sandy %||% NA),
+    k_loamy = as.integer(sc$sandy_loamy_apart$loamy %||% NA),
+    # the number of strata (sandy and loamy apart: their sum), else
+    # site_strata_k
+    k = as.integer(if (!is.null(sc$sandy_loamy_apart)) {
+      sc$sandy_loamy_apart$sandy + sc$sandy_loamy_apart$loamy
+    } else {
+      sc$k %||% definitions$site_strata_k
+    }),
     # the weight of the crop mix, else site_strata_crop_weight (0: site only)
     crop_weight = as.numeric(sc$crop_weight %||% definitions$site_strata_crop_weight),
     # the weight of the pesticide load (PAPA, R/papa.R; 0: none); the site
@@ -163,18 +169,29 @@ strata_features <- function(table, model_data, model_files, scenario, definition
   equal <- scenario$equal_weights
 
   # predictors and their weights: the mean share of |SHAP| of each predictor
-  # in the models of the crops, weighted by crop area, or every crop equally
+  # in the models of the crops, weighted by crop area (or every crop equally)
+  # times the fit of the crop's model: the R^2 of its out-of-block GAM
+  # predictions summed to the hexagons of the strata (0 if negative). A crop
+  # the site properties hardly explain (e.g. potatoes, vegetables) then
+  # hardly decides which properties shape the strata
   predictors <- unique(arrow::read_parquet(model_data[2])$representative)
   models <- map(model_files, readRDS)
   models <- models[map_int(models, \(m) m$performance$value) %in% crops]
   crops <- map_int(models, \(m) m$performance$value)
   area <- crop_area[as.character(crops)]
+  model_points <- arrow::read_parquet(model_data[1], col_select = c("point", "x", "y"))
+  model_points$hex <- point_hexagons(model_points, states, hex_km2)
+  crop_fit <- map(models, \(m) m$cv |> mutate(value = m$performance$value)) |>
+    list_rbind() |>
+    hexagon_r2(model_points) |>
+    transmute(value, fit = pmax(r2_gam, 0))
   importance <- map(models, "importance") |>
     list_rbind() |>
     mutate(share = shap / sum(shap, na.rm = TRUE), .by = value) |>
     filter(variable %in% predictors) |>
     left_join(tibble(value = crops, area = if (equal) 1 else area), by = "value") |>
-    summarise(weight = weighted.mean(share, area, na.rm = TRUE), .by = variable)
+    left_join(crop_fit, by = "value") |>
+    summarise(weight = weighted.mean(share, area * fit, na.rm = TRUE), .by = variable)
   if (equal_predictors) importance$weight <- 1
 
   # site scores of the arable points
@@ -236,7 +253,7 @@ strata_features <- function(table, model_data, model_files, scenario, definition
   }
   # (a crop weight of 0: the crop block is 0 and adds nothing)
   x[!is.finite(x)] <- 0
-  list(hexagons = hexagons, x = x, importance = importance,
+  list(hexagons = hexagons, x = x, importance = importance, crop_fit = crop_fit,
        point_hex = if_else(hex %in% hexagons$hex, hex, NA_integer_), arable = arable,
        base = base)
 }
@@ -254,11 +271,11 @@ strata_cluster <- function(x, k, w, method = "ward", seed = 1) {
   as.integer(rank(-sizes, ties.method = "first")[as.character(cl)])
 }
 
-# two levels: the strata of the sandy hexagons (1..k_sandy, numbered by
+# sandy and loamy apart: the strata of the sandy hexagons (1..k_sandy, numbered by
 # arable weight) and of the loamy ones (k_sandy + 1..k), each by
 # strata_cluster(); a class with fewer hexagons than strata gets one per
 # hexagon
-strata_cluster_texture <- function(x, sandy, k_sandy, k_loamy, w) {
+strata_cluster_apart <- function(x, sandy, k_sandy, k_loamy, w) {
   stratum <- integer(nrow(x))
   for (class in c(TRUE, FALSE)) {
     i <- which(sandy == class)
@@ -296,15 +313,15 @@ compute_site_strata <- function(site_table, model_data, model_files, scenario, d
     summarise(sandy_share = sum(base * (sand >= threshold)) / sum(base),
               sand = weighted.mean(sand, base), .by = hex)
   hexagons <- hexagons |> left_join(sand, by = "hex")
-  texture <- !is.na(scenario$k_sandy)
+  apart <- !is.na(scenario$k_sandy)
   # sandy: mean sand content of the hexagon above the threshold (no sand
   # values: loamy)
   sandy <- coalesce(hexagons$sand >= threshold, FALSE)
-  cluster_k <- if (texture) {
+  cluster_k <- if (apart) {
     # k strata split between the classes in the proportion of the scenario
     \(rows, k) {
       k_s <- max(1L, round(k * scenario$k_sandy / scenario$k))
-      strata_cluster_texture(x[rows, , drop = FALSE], sandy[rows], k_s, max(1L, k - k_s),
+      strata_cluster_apart(x[rows, , drop = FALSE], sandy[rows], k_s, max(1L, k - k_s),
                              hexagons$base[rows])
     }
   } else {
@@ -323,19 +340,19 @@ compute_site_strata <- function(site_table, model_data, model_files, scenario, d
     list_rbind() |>
     mutate(chosen = k == scenario$k)
 
-  # strata numbered by arable area (1 = largest; with texture the sandy
+  # strata numbered by arable area (1 = largest; sandy and loamy apart: the sandy
   # strata first)
-  hexagons$stratum <- if (texture) {
-    strata_cluster_texture(x, sandy, scenario$k_sandy, scenario$k_loamy, hexagons$base)
+  hexagons$stratum <- if (apart) {
+    strata_cluster_apart(x, sandy, scenario$k_sandy, scenario$k_loamy, hexagons$base)
   } else {
     strata_cluster(x, scenario$k, hexagons$base)
   }
-  hexagons$texture <- if (texture) if_else(sandy, "sandy", "loamy") else NA_character_
+  hexagons$texture <- if (apart) if_else(sandy, "sandy", "loamy") else NA_character_
 
   stability <- strata_stability(
     x, hexagons$stratum, scenario$k, definitions$site_strata_bootstrap,
     definitions$site_sample_seed,
-    recluster = if (texture) \(drawn) strata_cluster_texture(
+    recluster = if (apart) \(drawn) strata_cluster_apart(
       x[drawn, , drop = FALSE], sandy[drawn], scenario$k_sandy, scenario$k_loamy,
       hexagons$base[drawn]
     )
@@ -428,7 +445,7 @@ plot_site_strata <- function(site_strata, scenario, palette, variables, definiti
     ""
   }
   texture_text <- if (!is.na(scenario$k_sandy)) {
-    str_glue("Two levels: the hexagons first split into sandy (mean sand \u2265 ",
+    str_glue("Sandy and loamy apart: the hexagons first split into sandy (mean sand \u2265 ",
              "{definitions$site_strata_texture_sand}%, SoilGrids 0\u201330 cm) and loamy, then ",
              "{scenario$k_sandy} and {scenario$k_loamy} strata within (purity: share of the ",
              "stratum's arable points in its class). ")
@@ -546,7 +563,7 @@ plot_site_strata <- function(site_strata, scenario, palette, variables, definiti
       caption = caption_strata,
       theme = theme_charts()
     )
-  save_plot(str_glue("plots/09_strata/site_strata_{scenario$name}.png"), plot_strata, width = 22, height = 15, dpi = 300,
+  save_plot(str_glue("plots/09_strata/strata-map_{scenario$name}.png"), plot_strata, width = 22, height = 15, dpi = 300,
             bg = "white")
 
   # 2. how many strata: diagnostics and coverage of the top crops
@@ -616,7 +633,7 @@ plot_site_strata <- function(site_strata, scenario, palette, variables, definiti
       ),
       theme = theme_charts()
     )
-  save_plot(str_glue("plots/09_strata/site_strata_k_{scenario$name}.png"), plot_choice, width = 22, height = 8, dpi = 300,
+  save_plot(str_glue("plots/09_strata/strata-k_{scenario$name}.png"), plot_choice, width = 22, height = 8, dpi = 300,
             bg = "white")
 
   logged_plots()

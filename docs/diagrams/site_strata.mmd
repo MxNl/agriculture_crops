@@ -1,0 +1,76 @@
+---
+title: "8 · Strata for the field-site selection"
+config:
+  theme: base
+  themeVariables:
+    fontFamily: Noto Sans Display
+    fontSize: 15px
+    primaryTextColor: "#1f2937"
+    lineColor: "#94a3b8"
+    clusterBkg: "#f8fafc"
+    clusterBorder: "#e2e8f0"
+    titleColor: "#475569"
+  flowchart:
+    wrappingWidth: 230
+    padding: 16
+    nodeSpacing: 36
+    rankSpacing: 42
+    curve: basis
+---
+flowchart TB
+  classDef data fill:#dbeafe,stroke:#93c5fd,stroke-width:1px,color:#1e3a5f
+  classDef step fill:#f1f5f9,stroke:#cbd5e1,stroke-width:1px,color:#1f2937
+  classDef rule fill:#fef3c7,stroke:#f2cf6b,stroke-width:1px,color:#713f12
+  classDef out fill:#d1fae5,stroke:#86d9b9,stroke-width:1px,color:#064e3b
+
+  d7[("D7 · Site table (chart 6)")]:::data
+  d8[("D8 · Model results (chart 7)")]:::data
+  papa[("D9 · JKI PAPA surveys: kg of active substance per crop, year and group (confidential)")]:::data
+
+  subgraph intensity [" "]
+    direction TB
+    kgha("<b>Pesticide intensity · ADR 26</b><br>kg per crop and year ÷ the crop's DLR area = kg/ha, mean over the years"):::step
+    proxy{{"Crops without PAPA data take the intensity of a similar crop (proxy)"}}:::rule
+    o0(["Pesticide intensity per crop and group"]):::out
+    kgha --> proxy --> o0
+  end
+
+  subgraph features [" "]
+    direction TB
+    weights("<b>Features · ADR 24</b><br>Weights of the model predictors: importance × crop area × the crop model's hexagon R²"):::step
+    hex("Hexagons of 100 km² with ≥ 30 arable sample points"):::step
+    site("Site: normal scores of the predictors, weighted"):::step
+    crops("Crop mix: square roots of the crop shares"):::step
+    load("Pesticide load: Σ crop share × kg/ha, per group"):::step
+    blocks{{"Blocks scaled to equal variance, weighted: crop mix 0.5, pesticide load per scenario"}}:::rule
+    weights --> site
+    hex --> site --> blocks
+    hex --> crops --> blocks
+    hex --> load --> blocks
+  end
+
+  subgraph cluster [" "]
+    direction TB
+    ward("<b>Strata · ADR 24</b><br>Ward clustering into k strata per scenario"):::step
+    apart{{"Sandy and loamy apart: hexagons with ≥ 50 % sand first split off, then 3 + 5 strata"}}:::rule
+    diag("Silhouette (peaks support a k), bootstrap stability of 50 reclusterings"):::step
+    ward --> diag
+    apart --> diag
+  end
+
+  subgraph outputs [" "]
+    direction TB
+    o1(["Maps, k diagnostics and structure per scenario"]):::out
+    o2(["Comparisons of scenarios, sensitivity, soil-climate and CEPI regions"]):::out
+    d10[("D10 · Strata export for the Quarto map")]:::data
+  end
+
+  papa --> kgha
+  d7 --> hex
+  d8 --> weights
+  o0 --> load
+  blocks --> ward
+  blocks --> apart
+  diag --> outputs
+
+  linkStyle default stroke-width:1.2px

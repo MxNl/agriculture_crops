@@ -12,7 +12,7 @@ two single years mostly shows rotation, not a lasting shift.
 
 ## Decision
 
-- Compare two multi-year periods, 2017–2020 and 2021–2024
+- Compare two multi-year periods, 2017–2020 and 2021–2025
   (`change_periods`), which averages out rotation.
 - Measure per 500 m cell the crop's share of the farmland (crop pixels /
   farmland pixels, summed over the years of a period) and show the
@@ -35,8 +35,8 @@ two single years mostly shows rotation, not a lasting shift.
 
 ## Alternatives considered
 
-- Single years (e.g. 2017 vs 2024): dominated by rotation and weather.
+- Single years (e.g. 2017 vs 2025): dominated by rotation and weather.
 - Trend over all years (regression per cell): more sensitive, but harder to
-  explain and noisy with eight years per cell.
+  explain and noisy with nine years per cell.
 - Change of crop area instead of share: mixes crop change with changes of
   the farmland area.

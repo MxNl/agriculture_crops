@@ -15,7 +15,7 @@ arable crops are grown at all (preference relative to availability).
 - Weights: each sample point (ADR 17) counts for a crop with the number of
   years it grew the crop, and for the baseline, all arable land, with its
   number of years with an arable crop. Crop rotation is averaged out, and
-  the profiles are proportional to the crop areas of 2017–2024.
+  the profiles are proportional to the crop areas of 2017–2025.
 - Shift per crop and numeric variable: the weighted percentile of the
   baseline at which the crop's median lies, minus 50 (+35 = the typical
   field of the crop lies at the 85th percentile of all arable land). Units

@@ -24,19 +24,19 @@ flowchart TB
   classDef out fill:#d1fae5,stroke:#86d9b9,stroke-width:1px,color:#064e3b
   classDef key fill:#ffffff,stroke:#ffffff,color:#64748b
 
-  ctm[("D4 · Thünen crop type map 2026")]:::data
-  cells("Resample to 80 m, count the classes per 2 km cell"):::step
+  ctm[("D4 · Thünen crop type map 2026, v302, 10 m")]:::data
+  cells("Resample to 80 m, count the classes per 2 km cell; farmland without small woody features and other areas; grassland, fallow and other agricultural areas are no candidates"):::step
 
-  subgraph find ["Find regions · ADR 15"]
+  subgraph find [" "]
     direction TB
-    core{{"Core cell: farmland ≥ 30 %, crop ≥ 15 % of the farmland, location quotient ≥ 10 (crop share in the cell / in Germany)"}}:::rule
+    core{{"<b>Find regions · ADR 15</b><br>Core cell: farmland ≥ 30 %, crop ≥ 15 % of the farmland, location quotient ≥ 10 (crop share in the cell / in Germany)"}}:::rule
     regions("Join neighbouring core cells, bridging gaps of one cell"):::step
     size{{"Region ≥ 500 ha of the crop"}}:::rule
     core --> regions --> size
   end
 
   select("Select by crop area × share: ≤ 2 per crop, ≥ 60 km apart, ≤ 9 in total"):::step
-  window("Window: the region plus 15 % on each side"):::step
+  window("Window: the region plus 15 % on each side, 8–60 km"):::step
   o1(["Panels with the specialty crop, overview map"]):::out
 
   ctm --> cells --> core

@@ -158,7 +158,7 @@ pesticide_load <- function(crop_sums, base, intensity) {
     as_tibble()
 }
 
-# plots/09_strata/pesticide_intensity.png (target plots_pesticides):
+# plots/09_strata/pesticide-intensity.png (target plots_pesticides):
 # 1. the intensity of the crops per pesticide group (kg/ha and year;
 #    proxies named), 2. the pesticide load of the hexagons per group
 #    (kg/ha of arable land and year, from the crops grown there)
@@ -236,7 +236,7 @@ plot_pesticides <- function(pesticide_intensity, site_strata, scenarios, definit
       caption = "Data: JKI PAPA (Panel Pflanzenschutzmittel-Anwendungen), DLR CropTypes v2.1.",
       theme = theme_charts()
     )
-  save_plot("plots/09_strata/pesticide_intensity.png", plot, width = 22, height = 9, dpi = 300,
+  save_plot("plots/09_strata/pesticide-intensity.png", plot, width = 22, height = 9, dpi = 300,
             bg = "white")
   logged_plots()
 }

@@ -72,7 +72,7 @@ strata_names <- function(paths, variables) {
   } else {
     tibble(stratum = integer(), pesticide = character())
   }
-  # two levels: the texture class of the stratum, and its purity (the share
+  # sandy and loamy apart: the class of the stratum, and its purity (the share
   # of its arable points in that class)
   if (!"texture" %in% names(hexagons)) hexagons$texture <- NA_character_
   if (!"sandy_share" %in% names(hexagons)) hexagons$sandy_share <- NA_real_
@@ -103,8 +103,8 @@ strata_names <- function(paths, variables) {
 
 # short label of a scenario for a button, e.g. "8 largest crops, 8 strata",
 # "plus potatoes and vegetables, 11 strata", "site only, 8 strata",
-# "8 largest crops, 8 strata, 2017-2020", "8 largest crops, 3 sandy + 5
-# loamy strata", "8 largest crops and pesticide load, 8 strata"
+# "8 largest crops, 8 strata, 2017-2020", "8 largest crops, sandy and loamy
+# apart, 3 + 5 strata", "8 largest crops and pesticide load, 8 strata"
 scenario_label <- function(scenario, definitions) {
   extra <- str_to_lower(legend$class[match(scenario$extra_crops[[1]], legend$value)])
   crops <- if (scenario$crop_weight == 0) {
@@ -121,7 +121,7 @@ scenario_label <- function(scenario, definitions) {
     str_c(", ", str_flatten(years, "\u2013"))
   }
   strata <- if (!is.na(scenario$k_sandy %||% NA)) {
-    str_c(scenario$k_sandy, " sandy + ", scenario$k_loamy, " loamy strata")
+    str_c("sandy and loamy apart, ", scenario$k_sandy, " + ", scenario$k_loamy, " strata")
   } else {
     str_c(scenario$k, " strata")
   }

@@ -15,7 +15,7 @@ per area that accounts for both the number of crops and their evenness.
   crop classes (ADR 2), from the 500 m class counts (ADR 3). It is the
   number of equally common crops that would give the same diversity.
 - Two variants: the latest DLR year, and all years pooled (counts summed
-  over 2017–2024), so a hexagon whose crop mix changes from year to year
+  over 2017–2025), so a hexagon whose crop mix changes from year to year
   counts as more diverse (rotation).
 - Field size and diversity are each classed into terciles of the hexagons
   and shown as a 3 × 3 bivariate map.
