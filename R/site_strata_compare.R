@@ -239,6 +239,37 @@ compare_strata_regions <- function(site_strata, scenarios, regions_path, definit
     st_drop_geometry() |>
     distinct(hex, .keep_all = TRUE)
   region_lines <- st_cast(st_boundary(regions), "MULTILINESTRING")
+
+  # exploded map (compare_regions_explode > 0): every connected part of a
+  # region shifted away from the centre of Germany by this share of its
+  # distance, with the hexagons whose centre lies in it; the gaps follow the
+  # region boundaries, so a stratum that crosses a boundary breaks apart
+  explode <- as.numeric(definitions$compare_regions_explode %||% 0)
+  if (explode > 0) {
+    parts <- regions |>
+      st_set_agr("constant") |>
+      st_collection_extract("POLYGON") |>
+      st_cast("MULTIPOLYGON") |>
+      st_cast("POLYGON") |>
+      mutate(part = row_number())
+    centre <- st_coordinates(st_centroid(st_union(states)))
+    offsets <- explode * sweep(st_coordinates(st_centroid(st_geometry(parts))), 2, centre)
+    shift <- \(geometry, part) st_sfc(
+      map2(geometry, part, \(g, p) g + offsets[p, ]), crs = st_crs(geometry)
+    )
+    hex_part <- st_join(centres, parts |> select(part), join = st_intersects) |>
+      st_drop_geometry() |>
+      distinct(hex, .keep_all = TRUE) |>
+      filter(!is.na(part))
+    hex_sf_map <- hex_sf |> inner_join(hex_part, by = "hex")
+    st_geometry(hex_sf_map) <- shift(st_geometry(hex_sf_map), hex_sf_map$part)
+    # outlines of the parts of at least one hexagon
+    parts <- parts |> filter(as.numeric(st_area(parts)) >= definitions$site_strata_hex_km2 * 1e6)
+    region_lines_map <- st_sf(geometry = shift(st_geometry(st_boundary(parts)), parts$part))
+  } else {
+    hex_sf_map <- hex_sf
+    region_lines_map <- region_lines
+  }
   hexagons <- strata_hexagons(site_strata, scenarios)
   palette <- scenario_colours(site_strata, scenarios)
 
@@ -255,14 +286,18 @@ compare_strata_regions <- function(site_strata, scenarios, regions_path, definit
       mutate(stratum = as.integer(class))
     n_regions <- n_distinct(d$region)
 
-    plot_map <- hex_sf |>
+    plot_map <- hex_sf_map |>
       inner_join(d, by = "hex") |>
       ggplot() +
       geom_sf(aes(fill = factor(stratum)), colour = NA) +
-      geom_sf(data = region_lines, colour = "grey10", linewidth = 0.3) +
+      geom_sf(data = region_lines_map, colour = "grey10", linewidth = 0.3) +
       scale_fill_manual(values = colours, name = "Stratum") +
       coord_sf(datum = NA) +
-      labs(title = str_glue("Strata (colours) and {ref$name} (lines)")) +
+      labs(title = if (explode > 0) {
+        str_glue("Strata (colours) in the {ref$name} (outlines), the regions pulled apart")
+      } else {
+        str_glue("Strata (colours) and {ref$name} (lines)")
+      }) +
       theme_maps() +
       theme(legend.position = "bottom")
     plot_match <- match |>
@@ -286,7 +321,12 @@ compare_strata_regions <- function(site_strata, scenarios, regions_path, definit
           "centre). Adjusted Rand index {round(ari, 2)} (0 = as by chance, 1 = identical), ",
           "Cramer's V {round(v, 2)}. Jaccard index: overlap / union of the arable area of a ",
           "stratum and a region (1 = same shape). Where the regions are more numerous, a ",
-          "stratum typically combines several regions."
+          "stratum typically combines several regions.",
+          if (explode > 0) str_c(
+            " Map: each part of a region moved away from the centre of Germany, with the ",
+            "hexagons whose centre lies in it; a stratum split by the gaps crosses a region ",
+            "boundary."
+          ) else ""
         ),
         caption = ref$caption,
         theme = theme_charts()
