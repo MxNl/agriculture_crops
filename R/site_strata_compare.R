@@ -246,11 +246,14 @@ compare_strata_regions <- function(site_strata, scenarios, regions_path, definit
   # region boundaries, so a stratum that crosses a boundary breaks apart
   explode <- as.numeric(definitions$compare_regions_explode %||% 0)
   if (explode > 0) {
-    parts <- regions |>
-      st_set_agr("constant") |>
-      st_collection_extract("POLYGON") |>
-      st_cast("MULTIPOLYGON") |>
-      st_cast("POLYGON") |>
+    # (casting a part that is already a polygon only gives a message)
+    parts <- suppressWarnings(suppressMessages(
+      regions |>
+        st_set_agr("constant") |>
+        st_collection_extract("POLYGON") |>
+        st_cast("MULTIPOLYGON") |>
+        st_cast("POLYGON")
+    )) |>
       mutate(part = row_number())
     centre <- st_coordinates(st_centroid(st_union(states)))
     offsets <- explode * sweep(st_coordinates(st_centroid(st_geometry(parts))), 2, centre)

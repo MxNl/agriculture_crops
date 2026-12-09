@@ -157,7 +157,7 @@ data-driven regions with expert labels).
   hexagon: the one its centre lies in. The CEPI regions are the closest
   existing counterpart of the scenario with the pesticide load (ADR 26).
   The maps of these comparisons are exploded (`compare_regions_explode`,
-  0.1): each connected part of a region moves away from the centre of
+  0.18): each connected part of a region moves away from the centre of
   Germany by this share of its distance, with the hexagons whose centre
   lies in it, so a stratum that crosses a region boundary breaks apart.
 

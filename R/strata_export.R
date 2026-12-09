@@ -15,6 +15,15 @@
 #   silhouette; the peaks in silhouette_peaks) and the mean stability of its
 #   strata
 
+# colours mixed with another colour: share 0 = colour, 1 = other
+mix_colours <- function(colour, other, share) {
+  a <- grDevices::col2rgb(colour) / 255
+  b <- grDevices::col2rgb(other)[, rep(1, length(colour)), drop = FALSE] / 255
+  share <- rep_len(share, length(colour))
+  m <- a * rep(1 - share, each = 3) + b * rep(share, each = 3)
+  grDevices::rgb(m[1, ], m[2, ], m[3, ])
+}
+
 # colours of the strata of one scenario, in the order of the strata
 # (palette: scenario_colours())
 strata_palette <- function(palette, name) {

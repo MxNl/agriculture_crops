@@ -324,7 +324,7 @@ cepi_field: CEPI_6_ID
 # maps of the comparisons with the soil-climate and CEPI regions: each part
 # of a region moved away from the centre of Germany by this share of its
 # distance, so the strata crossing a region boundary break apart (0: off)
-compare_regions_explode: 0.1
+compare_regions_explode: 0.18
 # pesticide intensity of the crops from the JKI PAPA surveys (confidential:
 # only the kg/ha per crop are written to results; ADR 26). papa_strata:
 # whether to run the scenarios with a pesticide load (set true together with

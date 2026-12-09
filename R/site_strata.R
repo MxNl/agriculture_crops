@@ -663,43 +663,57 @@ plot_site_strata <- function(site_strata, scenario, palette, variables, definiti
   save_plot(str_glue("plots/09_strata/strata-k_{scenario$name}.png"), plot_choice, width = 22, height = 8, dpi = 300,
             bg = "white")
 
-  # 3. stability of the hexagons: full colour where a hexagon stays in its
-  # stratum in (nearly) every resample, lighter where it changes; the core of
-  # each stratum: the share of its arable land in hexagons with >= 0.75
+  # 3. stability of the hexagons in three classes, the same in the map and
+  # the bars: the core (>= 0.75) in the stratum's colour, the others faded
+  # towards grey (not transparent: pale strata would vanish against white)
   levels_core <- c("Core (\u2265 0.75)", "0.5\u20130.75", "Unstable (< 0.5)")
-  core <- hexagons |>
+  fade <- c(0, 0.5, 0.8)
+  stability_class <- \(x) factor(case_when(x >= 0.75 ~ levels_core[1], x >= 0.5 ~ levels_core[2],
+                                           .default = levels_core[3]), levels = levels_core)
+  class_colour <- \(stratum, class) mix_colours(colours[stratum], "#C8C8C8",
+                                                fade[as.integer(class)])
+  # legend: the three classes on a mid grey
+  legend_colours <- set_names(mix_colours(rep("#505050", 3), "#C8C8C8", fade), levels_core)
+  legend_layer <- \(x, y) geom_point(
+    data = tibble(x = x, y = y, class = factor(levels_core, levels = levels_core)),
+    aes(x, y, colour = class), shape = 15, size = 0, inherit.aes = FALSE
+  )
+  legend_scale <- scale_colour_manual(
+    values = legend_colours, name = "Stability of the hexagon (map and bars)", drop = FALSE,
+    guide = guide_legend(override.aes = list(size = 6), title.position = "top")
+  )
+  hex_stability <- hex_sf |>
     filter(!is.na(stability)) |>
-    mutate(class = factor(case_when(stability >= 0.75 ~ levels_core[1],
-                                    stability >= 0.5 ~ levels_core[2],
-                                    .default = levels_core[3]), levels = rev(levels_core))) |>
+    mutate(class = stability_class(stability), fill = class_colour(stratum, class))
+  core <- hex_stability |>
+    st_drop_geometry() |>
     summarise(base = sum(base), .by = c(stratum, class)) |>
-    mutate(share = base / sum(base), .by = stratum)
-  plot_stability_map <- hex_sf |>
+    mutate(share = base / sum(base), fill = class_colour(stratum, class), .by = stratum) |>
+    mutate(class = factor(class, levels = rev(levels_core)))
+  centre <- st_coordinates(st_centroid(st_union(hex_stability)))
+  plot_stability_map <- hex_stability |>
     ggplot() +
-    geom_sf(aes(fill = factor(stratum), alpha = stability), colour = NA) +
+    geom_sf(aes(fill = fill), colour = NA) +
     geom_sf(data = states, fill = NA, colour = "grey30", linewidth = 0.15) +
-    scale_fill_manual(values = colours, guide = "none") +
-    scale_alpha_continuous(range = c(0.12, 1), limits = c(0, 1), breaks = seq(0, 1, 0.25),
-                           name = "Stability of the hexagon") +
+    legend_layer(centre[1], centre[2]) +
+    scale_fill_identity() +
+    legend_scale +
     coord_sf(datum = NA) +
     theme_maps() +
-    theme(legend.position = "bottom", legend.title.position = "top")
-  # stacked per stratum, in its colour with the transparency of the map
+    theme(legend.position = "bottom")
+  # stacked per stratum, in the colours of the map
   plot_core <- core |>
-    mutate(stratum = factor(strata$axis[stratum], levels = rev(strata$axis)),
-           colour = colours[as.integer(as.character(str_extract(stratum, "[0-9]+$")))]) |>
-    ggplot(aes(share, stratum, fill = colour, alpha = class, group = class)) +
+    mutate(stratum = factor(strata$axis[stratum], levels = rev(strata$axis))) |>
+    ggplot(aes(share, stratum, fill = fill, group = class)) +
     geom_col(width = 0.7, colour = "white", linewidth = 0.3) +
     geom_text(aes(label = if_else(share >= 0.06, scales::label_percent(accuracy = 1)(share), "")),
-              position = position_stack(vjust = 0.5), size = 3, alpha = 1, colour = "grey10") +
+              position = position_stack(vjust = 0.5), size = 3, colour = "grey10") +
     scale_fill_identity() +
-    scale_alpha_manual(values = set_names(c(0.18, 0.55, 1), rev(levels_core)),
-                       breaks = levels_core, name = "Stability") +
     scale_x_continuous(labels = scales::label_percent(), expand = expansion(0)) +
     labs(x = "Share of the stratum's arable land", y = NULL,
          title = "Core and unstable part of each stratum") +
     theme_charts() +
-    theme(legend.position = "top", axis.text.y.left = axis_strata_left,
+    theme(axis.text.y.left = axis_strata_left,
           plot.title = element_text(size = rel(0.9)))
   plot_stability_all <- (plot_stability_map | plot_core) +
     plot_layout(widths = c(1.4, 1)) +
@@ -708,8 +722,8 @@ plot_site_strata <- function(site_strata, scenario, palette, variables, definiti
       subtitle = str_glue(
         "The hexagons resampled {definitions$site_strata_bootstrap} times and reclustered ",
         "(Hennig 2007); stability of a hexagon: the share of the resamples it was drawn in where ",
-        "it fell into the new cluster most similar to its stratum. Full colour: (nearly) ",
-        "always; light: often in another stratum, mostly at the transition between strata, ",
+        "it fell into the new cluster most similar to its stratum. Full colour: the core ",
+        "(\u2265 0.75); greyer: often in another stratum, mostly at the transition between strata, ",
         "as the site conditions change gradually. Sites for the field trials are best chosen in ",
         "the core of a stratum."
       ),

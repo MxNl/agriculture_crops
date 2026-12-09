@@ -153,7 +153,8 @@ drop_redundant_categories <- function(categories, v_max) {
   intersect(names(d), keep)
 }
 
-fit_gam <- function(data, crop_col, numeric, categorical, threads, location = FALSE) {
+fit_gam <- function(data, crop_col, numeric, categorical, threads, location = FALSE,
+                    label = crop_col) {
   # categorical properties as random effects: shrunk, so a class cannot take
   # an extreme value against a correlated property; location: plus a smooth
   # of the coordinates (km), for the check of spatial confounding
@@ -168,16 +169,27 @@ fit_gam <- function(data, crop_col, numeric, categorical, threads, location = FA
   # so the curves are smoothed more and their bands are wider.
   # "fitted probabilities numerically 0 or 1": shares of practically 0 at
   # some points (e.g. sugar beet in the uplands); harmless for a penalised
-  # GAM, so muffled
-  withCallingHandlers(
+  # GAM, so muffled.
+  # Up to 500 iterations (mgcv: 200; rare crops on the training data of a
+  # fold needed more); a fit that still does not converge keeps its last
+  # estimate and is logged with its label and marked (converged = FALSE)
+  converged <- TRUE
+  model <- withCallingHandlers(
     mgcv::bam(formula, data = data, family = quasibinomial(), discrete = TRUE,
-              nthreads = threads),
+              nthreads = threads, control = mgcv::gam.control(maxit = 500)),
     warning = \(w) {
       if (str_detect(conditionMessage(w), "fitted probabilities numerically 0 or 1")) {
         invokeRestart("muffleWarning")
       }
+      if (str_detect(conditionMessage(w), "did not converge")) {
+        converged <<- FALSE
+        message("GAM ", label, ": not converged after 500 iterations (last estimate kept)")
+        invokeRestart("muffleWarning")
+      }
     }
   )
+  model$converged_fit <- converged
+  model
 }
 
 # random forest of the shares, weighted by the arable years: ranger uses the
@@ -231,14 +243,16 @@ fit_crop_models <- function(model_data, crop, definitions) {
   cv <- map(sort(unique(data$fold)), \(k) {
     train <- data$fold != k
     test <- data[!train, ]
-    gam <- fit_gam(data[train, ], crop_col, numeric, categorical, threads)
+    gam <- fit_gam(data[train, ], crop_col, numeric, categorical, threads,
+                   label = str_glue("{crop_col}, fold {k}"))
     forest <- fit_forest(data[train, ], crop_col, predictors, threads)
+    converged <- gam$converged_fit
     tibble(
       fold = k,
       point = test$point,
       gam = as.numeric(predict(gam, test, type = "response")),
       forest = forest_predict(forest, test, predictors, threads),
-      observed = share[!train], w = test$arable_years
+      observed = share[!train], w = test$arable_years, converged = converged
     )
   }) |>
     list_rbind()
@@ -253,7 +267,7 @@ fit_crop_models <- function(model_data, crop, definitions) {
     mutate(value = crop)
 
   # final models on all points
-  gam <- fit_gam(data, crop_col, numeric, categorical, threads)
+  gam <- fit_gam(data, crop_col, numeric, categorical, threads, label = str_glue("{crop_col}, final"))
   forest <- fit_forest(data, crop_col, predictors, threads, importance = "permutation")
   performance$deviance_explained <- 1 - gam$deviance / gam$null.deviance
   # dispersion: the variance relative to the binomial (1: binomial)
@@ -276,7 +290,11 @@ fit_crop_models <- function(model_data, crop, definitions) {
   # region (farm structure, history, processing plants); above 1: the
   # property follows the location so closely (e.g. a north-south gradient)
   # that the two split their effect arbitrarily
-  gam_location <- fit_gam(data, crop_col, numeric, categorical, threads, location = TRUE)
+  gam_location <- fit_gam(data, crop_col, numeric, categorical, threads, location = TRUE,
+                          label = str_glue("{crop_col}, with location"))
+  # fits that did not converge (folds, final model, model with location)
+  performance$not_converged <- sum(!distinct(cv, fold, converged)$converged) +
+    !gam$converged_fit + !gam_location$converged_fit
   terms_location <- predict(gam_location, type = "terms")
   location <- tibble(
     variable = str_remove_all(colnames(terms_location), "^s\\(|\\)$"),
