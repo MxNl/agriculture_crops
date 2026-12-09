@@ -210,8 +210,10 @@ site_strata_crop_weight: 0.5
 # strata scenarios: the crops beside the site_map_crops largest (extra_crops,
 # from site_crops_extra), whether every crop counts equally (true) or by its
 # area (false), the number of strata k (else site_strata_k), the weight of
-# the crop mix (crop_weight, else site_strata_crop_weight; 0 = site only)
-# and the years of the crop mix (first and last, else all years). The first
+# the crop mix (crop_weight, else site_strata_crop_weight; 0 = site only),
+# whether every site property counts equally instead of by its importance
+# for the crops (equal_predictors) and the years of the crop mix (first and
+# last, else all years). The first
 # is the reference of the colours: a stratum of another scenario gets the
 # colour of the reference stratum it overlaps most.
 # Names: <features>_<period>_k<number of strata, two digits>, "_" only
@@ -245,6 +247,10 @@ site_strata_scenarios:
   - {name: site-only_all-years_k06, extra_crops: [], equal_weights: false, k: 6, crop_weight: 0}
   - {name: site-only_all-years_k08, extra_crops: [], equal_weights: false, k: 8, crop_weight: 0}
   - {name: site-only_all-years_k11, extra_crops: [], equal_weights: false, k: 11, crop_weight: 0}
+  # site only, every property weighted equally (not by its importance for
+  # the crops): a reference independent of the crop models
+  - {name: site-equal_all-years_k08, extra_crops: [], equal_weights: false, k: 8, crop_weight: 0,
+     equal_predictors: true}
   # pesticide load (PAPA, papa_strata): per hexagon the load per pesticide
   # group from its crops' intensity, a quarter of the weight (crop mix a
   # quarter, site properties half)
@@ -264,6 +270,7 @@ site_strata_comparisons:
   - [top-crops_all-years_k06, site-only_all-years_k06]
   - [top-crops_all-years_k08, site-only_all-years_k08]
   - [top-crops_all-years_k11, site-only_all-years_k11]
+  - [site-only_all-years_k08, site-equal_all-years_k08]
   # sandy and loamy apart
   - [top-crops_all-years_k08, top-crops-sandy-loamy-apart_all-years_k08]
   - [site-only_all-years_k08, top-crops-sandy-loamy-apart_all-years_k08]
@@ -313,7 +320,7 @@ bkr_field: BKR
 # region (null: the first field whose name contains "CEPI", else the first)
 cepi_compare: false
 cepi_path: //fileshare/Daten/CEPI/REG_CEPI_6.shp
-cepi_field: null
+cepi_field: REG_CEPI_6
 # pesticide intensity of the crops from the JKI PAPA surveys (confidential:
 # only the kg/ha per crop are written to results; ADR 26). papa_strata:
 # whether to run the scenarios with a pesticide load (set true together with

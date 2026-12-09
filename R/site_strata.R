@@ -31,7 +31,7 @@
 #   silhouette is marked as supported by the data (silhouette_peaks())
 #
 # - results/strata/<scenario>/strata_hexagons.parquet: hexagon, stratum,
-#   arable weight, mean sand content, share of sandy points, class sandy or
+#   stability of the hexagon (strata_stability()), arable weight, mean sand content, share of sandy points, class sandy or
 #   loamy (texture; scenarios with sandy and loamy apart)
 # - results/strata/<scenario>/strata_profiles.parquet: stratum x predictor,
 #   mean score
@@ -55,13 +55,16 @@
 #   empty without the PAPA data (papa_strata)
 
 # the scenarios of definitions.yml as a table (name, extra_crops,
-# equal_weights, k, crop_weight, pesticide_weight, years, k_sandy, k_loamy),
+# equal_weights, equal_predictors, k, crop_weight, pesticide_weight, years, k_sandy, k_loamy),
 # one row per branch
 site_strata_scenarios <- function(definitions) {
   map(definitions$site_strata_scenarios, \(sc) tibble(
     name = sc$name,
     extra_crops = list(as.integer(unlist(sc$extra_crops))),
     equal_weights = isTRUE(sc$equal_weights),
+    # every site property weighted equally instead of by its importance for
+    # the crops (a site-only reference independent of the crop models)
+    equal_predictors = isTRUE(sc$equal_predictors),
     # sandy and loamy apart (sandy_loamy_apart: {sandy: k_sandy, loamy:
     # k_loamy}): the hexagons first split into sandy and loamy, then k_sandy
     # and k_loamy strata within
@@ -90,27 +93,40 @@ site_strata_scenarios <- function(definitions) {
 # stability of the strata (after Hennig 2007, clusterboot): the hexagons
 # resampled n_boot times (with replacement; each drawn hexagon once),
 # reclustered, and per stratum the Jaccard index of its hexagons with the
-# most similar new cluster, averaged. recluster(drawn): the strata of the
-# drawn hexagons (default: Ward with k strata)
+# most similar new cluster, averaged. Per hexagon: the share of the
+# resamples it was drawn in where it stayed in the new cluster most similar
+# to its stratum (1: always, 0.5: half of the time). recluster(drawn): the
+# strata of the drawn hexagons (default: Ward with k strata). Returns the
+# strata (stratum, jaccard, dissolved) and the stability of each hexagon
 strata_stability <- function(x, stratum, k, n_boot, seed, recluster = NULL) {
   recluster <- recluster %||% \(drawn) cutree(hclust(dist(x[drawn, ]), method = "ward.D2"), k)
   set.seed(seed)
+  drawn_count <- kept_count <- numeric(nrow(x))
   boot <- map(seq_len(n_boot), \(b) {
     drawn <- sort(unique(sample(nrow(x), nrow(x), replace = TRUE)))
     new <- recluster(drawn)
     old <- stratum[drawn]
-    map_dbl(seq_len(k), \(s) {
+    best <- map(seq_len(k), \(s) {
       a <- old == s
-      if (!any(a)) return(NA_real_)
-      max(map_dbl(seq_len(k), \(c) {
+      if (!any(a)) return(c(NA_real_, NA_real_))
+      jaccard <- map_dbl(seq_len(k), \(c) {
         b <- new == c
         sum(a & b) / sum(a | b)
-      }))
-    })
+      })
+      c(max(jaccard), which.max(jaccard))
+    }) |>
+      do.call(what = rbind)
+    match <- best[old, 2]
+    drawn_count[drawn] <<- drawn_count[drawn] + 1
+    kept_count[drawn] <<- kept_count[drawn] + coalesce(new == match, FALSE)
+    best[, 1]
   }) |>
     do.call(what = rbind)
-  tibble(stratum = seq_len(k), jaccard = colMeans(boot, na.rm = TRUE),
-         dissolved = colMeans(boot < 0.5, na.rm = TRUE))
+  list(
+    strata = tibble(stratum = seq_len(k), jaccard = colMeans(boot, na.rm = TRUE),
+                    dissolved = colMeans(boot < 0.5, na.rm = TRUE)),
+    hexagons = if_else(drawn_count > 0, kept_count / drawn_count, NA_real_)
+  )
 }
 
 # silhouette width of each unit of a clustering from a distance matrix
@@ -299,6 +315,7 @@ compute_site_strata <- function(site_table, model_data, model_files, scenario, d
     read_csv(pesticide_intensity, show_col_types = FALSE)
   }
   features <- strata_features(table, model_data, model_files, scenario, definitions, states,
+                              equal_predictors = isTRUE(scenario$equal_predictors),
                               intensity = intensity)
   hexagons <- features$hexagons
   importance <- features$importance
@@ -357,6 +374,8 @@ compute_site_strata <- function(site_table, model_data, model_files, scenario, d
       hexagons$base[drawn]
     )
   )
+  hexagons$stability <- stability$hexagons
+  stability <- stability$strata
   # typical hexagon: the closest to the stratum's mean in the feature space;
   # homogeneity: the mean distance of the stratum's hexagons to its mean
   medoids <- map(seq_len(scenario$k), \(s) {
@@ -401,8 +420,8 @@ compute_site_strata <- function(site_table, model_data, model_files, scenario, d
                                                  "stability", "medoids", "features",
                                                  "pesticides"),
                                     ".parquet"))
-  arrow::write_parquet(hexagons |> select(hex, stratum, points, base, sand, sandy_share, texture,
-                                          starts_with("load_")),
+  arrow::write_parquet(hexagons |> select(hex, stratum, stability, points, base, sand,
+                                          sandy_share, texture, starts_with("load_")),
                        paths[1])
   arrow::write_parquet(profiles, paths[2])
   arrow::write_parquet(strata_crops, paths[3])
@@ -452,6 +471,11 @@ plot_site_strata <- function(site_strata, scenario, palette, variables, definiti
   } else {
     ""
   }
+  weight_text <- if (isTRUE(scenario$equal_predictors)) {
+    "every property weighted equally"
+  } else {
+    "weighted by their importance for the crops in the models"
+  }
   f1 <- read_crop_accuracy(accuracy)
   hexagons <- arrow::read_parquet(site_strata[1])
   profiles <- arrow::read_parquet(site_strata[2]) |>
@@ -497,6 +521,9 @@ plot_site_strata <- function(site_strata, scenario, palette, variables, definiti
 
   axis_strata <- marquee::element_marquee(
     hjust = 0.5, style = marquee::classic_style(align = "center", margin = marquee::trbl(0))
+  )
+  axis_strata_left <- marquee::element_marquee(
+    hjust = 1, style = marquee::classic_style(align = "right", margin = marquee::trbl(0))
   )
   plot_site <- profiles |>
     mutate(
@@ -550,8 +577,8 @@ plot_site_strata <- function(site_strata, scenario, palette, variables, definiti
       title = str_glue("Strata of the arable land: similar site and crop mix ({scenario$name})"),
       subtitle = str_glue(
         "Hexagons of {definitions$site_strata_hex_km2} km\u00B2 grouped into {k} strata (Ward ",
-        "clustering) by their site properties (one per group of correlated ones, weighted by ",
-        "their importance for the crops in the models) and their crop mix ({crop_text}; ",
+        "clustering) by their site properties (one per group of correlated ones, {weight_text}) ",
+        "and their crop mix ({crop_text}; ",
         "{scales::label_percent()(scenario$crop_weight)} of the weight){pesticide_text}. ",
         "{texture_text}Strata need not be connected. Legend: the two most distinctive site properties, the ",
         "most over-represented crop, ",
@@ -635,6 +662,62 @@ plot_site_strata <- function(site_strata, scenario, palette, variables, definiti
     )
   save_plot(str_glue("plots/09_strata/strata-k_{scenario$name}.png"), plot_choice, width = 22, height = 8, dpi = 300,
             bg = "white")
+
+  # 3. stability of the hexagons: full colour where a hexagon stays in its
+  # stratum in (nearly) every resample, lighter where it changes; the core of
+  # each stratum: the share of its arable land in hexagons with >= 0.75
+  levels_core <- c("Core (\u2265 0.75)", "0.5\u20130.75", "Unstable (< 0.5)")
+  core <- hexagons |>
+    filter(!is.na(stability)) |>
+    mutate(class = factor(case_when(stability >= 0.75 ~ levels_core[1],
+                                    stability >= 0.5 ~ levels_core[2],
+                                    .default = levels_core[3]), levels = rev(levels_core))) |>
+    summarise(base = sum(base), .by = c(stratum, class)) |>
+    mutate(share = base / sum(base), .by = stratum)
+  plot_stability_map <- hex_sf |>
+    ggplot() +
+    geom_sf(aes(fill = factor(stratum), alpha = stability), colour = NA) +
+    geom_sf(data = states, fill = NA, colour = "grey30", linewidth = 0.15) +
+    scale_fill_manual(values = colours, guide = "none") +
+    scale_alpha_continuous(range = c(0.12, 1), limits = c(0, 1), breaks = seq(0, 1, 0.25),
+                           name = "Stability of the hexagon") +
+    coord_sf(datum = NA) +
+    theme_maps() +
+    theme(legend.position = "bottom", legend.title.position = "top")
+  # stacked per stratum, in its colour with the transparency of the map
+  plot_core <- core |>
+    mutate(stratum = factor(strata$axis[stratum], levels = rev(strata$axis)),
+           colour = colours[as.integer(as.character(str_extract(stratum, "[0-9]+$")))]) |>
+    ggplot(aes(share, stratum, fill = colour, alpha = class, group = class)) +
+    geom_col(width = 0.7, colour = "white", linewidth = 0.3) +
+    geom_text(aes(label = if_else(share >= 0.06, scales::label_percent(accuracy = 1)(share), "")),
+              position = position_stack(vjust = 0.5), size = 3, alpha = 1, colour = "grey10") +
+    scale_fill_identity() +
+    scale_alpha_manual(values = set_names(c(0.18, 0.55, 1), rev(levels_core)),
+                       breaks = levels_core, name = "Stability") +
+    scale_x_continuous(labels = scales::label_percent(), expand = expansion(0)) +
+    labs(x = "Share of the stratum's arable land", y = NULL,
+         title = "Core and unstable part of each stratum") +
+    theme_charts() +
+    theme(legend.position = "top", axis.text.y.left = axis_strata_left,
+          plot.title = element_text(size = rel(0.9)))
+  plot_stability_all <- (plot_stability_map | plot_core) +
+    plot_layout(widths = c(1.4, 1)) +
+    plot_annotation(
+      title = str_glue("How robust is the stratum of each hexagon? ({scenario$name})"),
+      subtitle = str_glue(
+        "The hexagons resampled {definitions$site_strata_bootstrap} times and reclustered ",
+        "(Hennig 2007); stability of a hexagon: the share of the resamples it was drawn in where ",
+        "it fell into the new cluster most similar to its stratum. Full colour: (nearly) ",
+        "always; light: often in another stratum, mostly at the transition between strata, ",
+        "as the site conditions change gradually. Sites for the field trials are best chosen in ",
+        "the core of a stratum."
+      ),
+      caption = caption_strata,
+      theme = theme_charts()
+    )
+  save_plot(str_glue("plots/09_strata/strata-stability_{scenario$name}.png"), plot_stability_all,
+            width = 20, height = 12, dpi = 300, bg = "white")
 
   logged_plots()
 }

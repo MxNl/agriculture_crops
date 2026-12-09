@@ -37,7 +37,7 @@ flowchart TB
 
   subgraph features [" "]
     direction TB
-    weights("<b>Features · ADR 24</b><br>Weights of the model predictors: importance × crop area × the crop model's hexagon R²"):::step
+    weights("<b>Features · ADR 24</b><br>Weights of the model predictors: importance × crop area × the crop model's hexagon R², or all equal"):::step
     hex("Hexagons of 100 km² with ≥ 30 arable sample points"):::step
     site("Site: normal scores of the predictors, weighted"):::step
     crops("Crop mix: square roots of the crop shares"):::step
@@ -53,14 +53,14 @@ flowchart TB
     direction TB
     ward("<b>Strata · ADR 24</b><br>Ward clustering into k strata per scenario"):::step
     apart{{"Sandy and loamy apart: hexagons with ≥ 50 % sand first split off, then 3 + 5 strata"}}:::rule
-    diag("Silhouette (peaks support a k), bootstrap stability of 50 reclusterings"):::step
+    diag("Silhouette (peaks support a k), bootstrap stability of the strata and hexagons (50 reclusterings)"):::step
     ward --> diag
     apart --> diag
   end
 
   subgraph outputs [" "]
     direction TB
-    o1(["Maps, k diagnostics and structure per scenario"]):::out
+    o1(["Maps, k diagnostics, stability and structure per scenario"]):::out
     o2(["Comparisons of scenarios, sensitivity, soil-climate and CEPI regions"]):::out
     d10[("D10 · Strata export for the Quarto map")]:::data
   end

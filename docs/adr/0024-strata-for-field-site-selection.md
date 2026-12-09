@@ -51,8 +51,14 @@ data-driven regions with expert labels).
     pressure, every crop equally (importance and standardised shares), as
     area weights would leave them about 2 % of the weight;
   - `site-only`: crop weight 0, the strata from the site alone, to see
-    how much the crop mix shapes them;
-  - periods `_2017_2020` and `_2021_2025`: the crop mix of two periods only
+    how much the crop mix shapes them; the site properties keep their
+    weights from the crop models (importance × crop area × hexagon R²), so
+    "site only" means site, weighted by its relevance for the crops;
+  - `site-equal`: crop weight 0 and every site property weighted equally
+    (`equal_predictors`), a site-only reference independent of the crop
+    models (as the site regions of ADR 20, but on the hexagons and with
+    Ward); compared with `site-only` (k = 8);
+  - periods `_2017-2020` and `_2021-2025`: the crop mix of two periods only
     (`years`), to check that the strata are stable in time.
 - Scenario matrix (December 2026, 21 scenarios, plus the two-level one): the crop sets `top-crops`
   and `plus-potatoes-vegetables`, each with k = 6, 8 and 11, each for all
@@ -150,6 +156,16 @@ data-driven regions with expert labels).
   `cepi_path` in `definitions.local.yml`, `cepi_field`); region of a
   hexagon: the one its centre lies in. The CEPI regions are the closest
   existing counterpart of the scenario with the pesticide load (ADR 26).
+
+- Stability of each hexagon (`plots/09_strata/strata-stability_<scenario>.png`,
+  column `stability` of `strata_hexagons.parquet`, `hex_stability` in the
+  export): in the same bootstrap as the stability of the strata, the share
+  of the resamples a hexagon was drawn in where it fell into the new
+  cluster most similar to its stratum. Mapped as the transparency of the
+  stratum's colour: full colour = the core of the stratum (≥ 0.75), light
+  = often in another stratum, mostly at the transitions between strata.
+  Field sites are best chosen in the core. On 100,000 sample points about
+  64 % of the hexagons are core and 12–19 % unstable (< 0.5).
 
 ## Consequences
 

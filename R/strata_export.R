@@ -5,7 +5,9 @@
 # - results/strata/strata_hexagons.gpkg: every hexagon of any scenario
 #   (hex, polygon in EPSG:4326)
 # - results/strata/strata_map.csv: scenario x hexagon: stratum, name,
-#   colour, medoid, stability, the three largest crop shares, the
+#   colour, medoid, stability (of the stratum), hex_stability (of the
+#   hexagon: share of the bootstrap resamples it stayed in its stratum;
+#   R/site_strata.R), the three largest crop shares, the
 #   pesticide load of the stratum (kg/ha and year; empty without PAPA)
 # - results/strata/strata_scenarios.csv: per scenario a button label and
 #   its settings (k, crop_weight, pesticide_weight, first_year, last_year),
@@ -107,7 +109,9 @@ strata_names <- function(paths, variables) {
 # apart, 3 + 5 strata", "8 largest crops and pesticide load, 8 strata"
 scenario_label <- function(scenario, definitions) {
   extra <- str_to_lower(legend$class[match(scenario$extra_crops[[1]], legend$value)])
-  crops <- if (scenario$crop_weight == 0) {
+  crops <- if (scenario$crop_weight == 0 && isTRUE(scenario$equal_predictors)) {
+    "site only, properties weighted equally"
+  } else if (scenario$crop_weight == 0) {
     "site only"
   } else if ((scenario$pesticide_weight %||% 0) > 0) {
     str_c(definitions$site_map_crops, " largest crops and pesticide load")
@@ -162,9 +166,10 @@ export_strata_map <- function(site_strata, scenarios, variables, definitions, le
                 stability = round(jaccard, 2), crops, pesticide_kg_ha)
     arrow::read_parquet(path("hexagons")) |>
       transmute(scenario = name, hex, stratum = as.integer(stratum),
-                medoid = hex %in% medoids$hex) |>
+                medoid = hex %in% medoids$hex, hex_stability = round(stability, 2)) |>
       left_join(strata, by = "stratum") |>
-      select(scenario, hex, stratum, name, colour, medoid, stability, crops, pesticide_kg_ha) |>
+      select(scenario, hex, stratum, name, colour, medoid, stability, hex_stability, crops,
+             pesticide_kg_ha) |>
       arrange(hex)
   }) |>
     list_rbind()

@@ -34,7 +34,7 @@ scenarios: there a name is made of parts separated by `_`, with `-` only
 within a part, the kind of figure first and then the scenario
 (`<features>_<period>_k<two digits>`), so the figures of one kind sort
 together, and within them by features, period and number of strata:
-`strata-map_`, `strata-k_`, `strata-structure_<scenario>.png`,
+`strata-map_`, `strata-k_`, `strata-stability_`, `strata-structure_<scenario>.png`,
 `compare-scenarios_<a>_vs_<b>.png`, `compare-bkr_<scenario>.png`, `compare-cepi_<scenario>.png`,
 `sensitivity_<base scenario>.png`, `pesticide-intensity.png`.
 
