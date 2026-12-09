@@ -320,7 +320,7 @@ bkr_field: BKR
 # region (null: the first field whose name contains "CEPI", else the first)
 cepi_compare: false
 cepi_path: //fileshare/Daten/CEPI/REG_CEPI_6.shp
-cepi_field: REG_CEPI_6
+cepi_field: CEPI_6_ID
 # maps of the comparisons with the soil-climate and CEPI regions: each part
 # of a region moved away from the centre of Germany by this share of its
 # distance, so the strata crossing a region boundary break apart (0: off)
