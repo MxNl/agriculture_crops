@@ -1,6 +1,7 @@
 # 24. Strata for the field-site selection
 
-- Status: accepted
+- Status: accepted; partly superseded by ADR 28 (weights without the model R², k from the
+  data, five scenarios, scorecard)
 - Date: 2026-12-07
 - Code: `R/site_strata.R`, `R/site_strata_compare.R`, `R/strata_export.R`,
   `R/site_strata_structure.R`, `R/site_strata_sensitivity.R`

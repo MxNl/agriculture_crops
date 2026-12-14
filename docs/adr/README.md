@@ -47,6 +47,8 @@ when the record was written.
 - [25. Plot folders by topic and method](0025-plot-folders.md)
 - [26. Pesticide load of the strata from the JKI PAPA surveys](0026-pesticide-load-from-papa.md)
 - [27. Plausibility checks of the results](0027-plausibility-checks-of-the-results.md)
+- [28. Simpler strata: elevation back, k from the data, five scenarios, scorecard](0028-simpler-strata.md)
+- [29. Models of the crop locations with tidymodels](0029-models-with-tidymodels.md)
 
 ## Workflow
 

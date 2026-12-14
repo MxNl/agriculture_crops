@@ -183,6 +183,7 @@ export_strata_map <- function(site_strata, scenarios, variables, definitions, le
   }) |>
     list_rbind()
 
+  scenarios <- scenarios_k(scenarios, site_strata)
   scenario_rows <- map(seq_len(nrow(scenarios)), \(i) {
     sc <- scenarios[i, ]
     paths <- site_strata[str_detect(site_strata, str_c("/", sc$name, "/"))]

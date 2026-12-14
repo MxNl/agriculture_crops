@@ -244,7 +244,8 @@ list(
   # models of the crop locations (R/site_models.R): one branch per crop
   tar_target(settings_site_models, pick_settings(definitions, c(
     "years", "site_sample_seed", "site_map_crops", "site_crops_extra", "site_model_n", "site_model_block_km",
-    "site_model_folds", "site_model_threads", "site_model_redundancy_r", "site_model_exclude"
+    "site_model_folds", "site_model_threads", "site_model_redundancy_r", "site_model_exclude",
+    "crs_reference"
   ))),
   tar_target(
     model_data,
@@ -272,7 +273,7 @@ list(
   # strata for the field-site selection (R/site_strata.R), one branch per
   # scenario, and their comparisons (R/site_strata_compare.R)
   tar_target(settings_site_strata, pick_settings(definitions, c(
-    "years", "site_map_crops", "site_strata_hex_km2", "site_strata_min_points", "site_strata_k",
+    "years", "site_map_crops", "site_strata_hex_km2", "site_strata_min_points", "site_strata_k_max",
     "site_strata_k_range", "site_strata_crop_weight", "site_strata_scenarios",
     "site_strata_bootstrap", "site_sample_seed", "site_strata_texture_sand", "papa_strata"
   ))),
@@ -344,6 +345,13 @@ list(
   tar_target(
     plots_strata_scenarios,
     compare_strata_scenarios(site_strata, strata_scenarios, definitions, states),
+    format = "file"
+  ),
+  # the scenarios measured with the same yardsticks (R/strata_scorecard.R)
+  tar_target(
+    strata_scorecard_plots,
+    strata_scorecard(site_table, model_data, site_strata, strata_scenarios, definitions,
+                     legend_file, states),
     format = "file"
   ),
   if (compare_bkr) list(

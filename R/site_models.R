@@ -96,14 +96,17 @@ prepare_model_data <- function(site_table, site_importance, variables, definitio
   crops <- union(crops, intersect(as.character(definitions$site_crops_extra), names(crop_area)))
   for (v in crops) data[[str_c("crop_", v)]] <- weights$crops[[v]][rows]
 
-  # spatial blocks for the cross-validation
-  block_m <- definitions$site_model_block_km * 1000
-  block <- str_c(floor(data$x / block_m), "_", floor(data$y / block_m))
-  blocks <- unique(block)
+  # spatial blocks for the cross-validation (spatialsample): squares of
+  # site_model_block_km, assigned at random to site_model_folds folds; the
+  # fold of each point is saved, so every crop has the same folds
   set.seed(definitions$site_sample_seed)
-  fold_of <- set_names(sample(rep_len(seq_len(definitions$site_model_folds), length(blocks))),
-                       blocks)
-  data$fold <- as.integer(fold_of[block])
+  blocks <- spatialsample::spatial_block_cv(
+    st_as_sf(data[c("x", "y")], coords = c("x", "y"), crs = definitions$crs_reference),
+    method = "random", v = definitions$site_model_folds,
+    cellsize = definitions$site_model_block_km * 1000, square = TRUE
+  )
+  data$fold <- NA_integer_
+  for (k in seq_along(blocks$splits)) data$fold[rsample::complement(blocks$splits[[k]])] <- k
 
   dir.create("results/models", showWarnings = FALSE, recursive = TRUE)
   paths <- c("results/models/model_data.parquet", "results/models/model_groups.parquet")
@@ -123,7 +126,7 @@ model_crops <- function(model_data) {
 
 # predictor columns of the model data
 model_predictors <- function(data) {
-  setdiff(names(data), c("point", "x", "y", "arable_years", "fold",
+  setdiff(names(data), c("point", "x", "y", "x_km", "y_km", "arable_years", "fold", "share", "w",
                          names(data)[str_starts(names(data), "crop_")]))
 }
 
@@ -153,30 +156,26 @@ drop_redundant_categories <- function(categories, v_max) {
   intersect(names(d), keep)
 }
 
-fit_gam <- function(data, crop_col, numeric, categorical, threads, location = FALSE,
-                    label = crop_col) {
-  # categorical properties as random effects: shrunk, so a class cannot take
-  # an extreme value against a correlated property; location: plus a smooth
-  # of the coordinates (km), for the check of spatial confounding
-  terms <- c(str_glue("s({numeric}, k = 6, bs = 'cr')"), str_glue("s({categorical}, bs = 're')"),
-             if (location) "s(x_km, y_km, k = 100)")
-  formula <- as.formula(str_c(
-    "cbind(", crop_col, ", arable_years - ", crop_col, ") ~ ", str_flatten(terms, " + ")
-  ))
-  if (location) data <- data |> mutate(x_km = x / 1000, y_km = y / 1000)
-  # quasibinomial: the years at a point are not independent (rotation, the
-  # farm), the variance is 1-5 times the binomial; the scale is estimated,
-  # so the curves are smoothed more and their bands are wider.
-  # "fitted probabilities numerically 0 or 1": shares of practically 0 at
-  # some points (e.g. sugar beet in the uplands); harmless for a penalised
-  # GAM, so muffled.
-  # Up to 500 iterations (mgcv: 200; rare crops on the training data of a
-  # fold needed more); a fit that still does not converge keeps its last
-  # estimate and is logged with its label and marked (converged = FALSE)
+# the GAM (mgcv::bam) on the shares, weighted by the arable years: with a
+# proportion as response and the number of years as weights, the
+# quasibinomial likelihood is that of cbind(crop years, other years).
+# Categorical properties as random effects in the formula (shrunk, so a
+# class cannot take an extreme value against a correlated property).
+# quasibinomial: the years at a point are not independent (rotation, the
+# farm), the variance is 1-5 times the binomial; the scale is estimated,
+# so the curves are smoothed more and their bands are wider.
+# "fitted probabilities numerically 0 or 1": shares of practically 0 at
+# some points (e.g. sugar beet in the uplands); harmless for a penalised
+# GAM, so muffled. Up to 500 iterations (mgcv: 200; rare crops on the
+# training data of a fold needed more); a fit that still does not converge
+# keeps its last estimate and is logged with its label and marked
+# (converged_fit = FALSE). Called by the parsnip engine "bam"
+fit_bam <- function(formula, data, weights = NULL, threads = 1, label = "") {
   converged <- TRUE
+  data$.weights <- as.numeric(weights %||% rep(1, nrow(data)))
   model <- withCallingHandlers(
-    mgcv::bam(formula, data = data, family = quasibinomial(), discrete = TRUE,
-              nthreads = threads, control = mgcv::gam.control(maxit = 500)),
+    mgcv::bam(formula, data = data, weights = .weights, family = quasibinomial(),
+              discrete = TRUE, nthreads = threads, control = mgcv::gam.control(maxit = 500)),
     warning = \(w) {
       if (str_detect(conditionMessage(w), "fitted probabilities numerically 0 or 1")) {
         invokeRestart("muffleWarning")
@@ -197,11 +196,10 @@ fit_gam <- function(data, crop_col, numeric, categorical, threads, location = FA
 # drawn points unweighted and overestimate rare crops (+10-25 % for forage,
 # other winter cereals and vegetables). The leaf values are therefore
 # recomputed as the weighted mean share of all training points in the leaf
-# (forest_predict())
-fit_forest <- function(data, crop_col, predictors, threads, importance = "none") {
-  x <- as.data.frame(data[predictors])
-  y <- data[[crop_col]] / data$arable_years
-  w <- data$arable_years
+# (forest_predict()). Called by the parsnip engine "ranger_weighted"
+fit_forest <- function(x, y, weights = NULL, threads = 1, importance = "none") {
+  x <- as.data.frame(x)
+  w <- as.numeric(weights %||% rep(1, nrow(x)))
   model <- ranger::ranger(
     x = x, y = y, case.weights = w, num.trees = 300, min.node.size = 50,
     importance = importance, num.threads = threads, seed = 1
@@ -211,64 +209,162 @@ fit_forest <- function(data, crop_col, predictors, threads, importance = "none")
     sums <- rowsum(cbind(w * y, w), nodes[, t])
     set_names(sums[, 1] / sums[, 2], rownames(sums))
   })
+  model$threads <- threads
   model
 }
 
-forest_predict <- function(model, data, predictors, threads = 1) {
-  nodes <- predict(model, as.data.frame(data[predictors]), type = "terminalNodes",
-                   num.threads = threads)$predictions
+forest_predict <- function(model, new_data) {
+  nodes <- predict(model, as.data.frame(new_data), type = "terminalNodes",
+                   num.threads = model$threads)$predictions
   rowMeans(vapply(seq_along(model$weighted_leaves),
                   \(t) model$weighted_leaves[[t]][as.character(nodes[, t])],
-                  numeric(nrow(data))), na.rm = TRUE)
+                  numeric(nrow(new_data))), na.rm = TRUE)
 }
 
-# weighted R^2 of predicted shares
+# the two models as parsnip engines (tidymodels), so that resampling,
+# workflows and metrics are those of tidymodels: "bam" for
+# gen_additive_mod() (fit_bam()) and "ranger_weighted" for rand_forest()
+# (fit_forest()). Registered once per R session
+register_model_engines <- function() {
+  if (!"bam" %in% parsnip::show_engines("gen_additive_mod")$engine) {
+    parsnip::set_model_engine("gen_additive_mod", mode = "regression", eng = "bam")
+    parsnip::set_dependency("gen_additive_mod", eng = "bam", pkg = "mgcv", mode = "regression")
+    parsnip::set_fit("gen_additive_mod", eng = "bam", mode = "regression", value = list(
+      interface = "formula", protect = c("formula", "data", "weights"),
+      func = c(fun = "fit_bam"), defaults = list()
+    ))
+    parsnip::set_encoding("gen_additive_mod", eng = "bam", mode = "regression", options = list(
+      predictor_indicators = "none", compute_intercept = FALSE, remove_intercept = FALSE,
+      allow_sparse_x = FALSE
+    ))
+    parsnip::set_pred("gen_additive_mod", eng = "bam", mode = "regression", type = "numeric",
+                      value = list(pre = NULL, post = \(x, object) as.numeric(x),
+                                   func = c(fun = "predict"),
+                                   args = list(object = rlang::expr(object$fit),
+                                               newdata = rlang::expr(new_data),
+                                               type = "response")))
+  }
+  if (!"ranger_weighted" %in% parsnip::show_engines("rand_forest")$engine) {
+    parsnip::set_model_engine("rand_forest", mode = "regression", eng = "ranger_weighted")
+    parsnip::set_dependency("rand_forest", eng = "ranger_weighted", pkg = "ranger",
+                            mode = "regression")
+    parsnip::set_fit("rand_forest", eng = "ranger_weighted", mode = "regression", value = list(
+      interface = "data.frame", protect = c("x", "y", "weights"),
+      func = c(fun = "fit_forest"), defaults = list()
+    ))
+    parsnip::set_encoding("rand_forest", eng = "ranger_weighted", mode = "regression",
+                          options = list(predictor_indicators = "none",
+                                         compute_intercept = FALSE, remove_intercept = FALSE,
+                                         allow_sparse_x = FALSE))
+    parsnip::set_pred("rand_forest", eng = "ranger_weighted", mode = "regression",
+                      type = "numeric",
+                      value = list(pre = NULL, post = NULL, func = c(fun = "forest_predict"),
+                                   args = list(model = rlang::expr(object$fit),
+                                               new_data = rlang::expr(new_data))))
+  }
+  invisible()
+}
+
+# workflows of the two models for one crop: the share of years with the crop
+# from the predictors, weighted by the arable years (frequency weights,
+# which yardstick also uses for the R^2). location: the GAM plus a smooth
+# of the coordinates (km), for the check of spatial confounding
+crop_workflows <- function(crop_col, numeric, categorical, threads, location = FALSE,
+                           importance = "none", label = crop_col) {
+  register_model_engines()
+  predictors <- c(numeric, categorical, if (location) c("x_km", "y_km"))
+  terms <- c(str_glue("s({numeric}, k = 6, bs = 'cr')"), str_glue("s({categorical}, bs = 're')"),
+             if (location) "s(x_km, y_km, k = 100)")
+  variables <- \(wf) wf |>
+    workflows::add_variables(outcomes = share, predictors = all_of(predictors)) |>
+    workflows::add_case_weights(w)
+  list(
+    gam = workflows::workflow() |>
+      variables() |>
+      workflows::add_model(
+        parsnip::gen_additive_mod() |>
+          parsnip::set_engine("bam", threads = threads, label = label) |>
+          parsnip::set_mode("regression"),
+        formula = as.formula(str_c("share ~ ", str_flatten(terms, " + ")))
+      ),
+    forest = workflows::workflow() |>
+      variables() |>
+      workflows::add_model(
+        parsnip::rand_forest() |>
+          parsnip::set_engine("ranger_weighted", threads = threads, importance = importance) |>
+          parsnip::set_mode("regression")
+      )
+  )
+}
+
+# weighted R^2 of predicted shares (yardstick's traditional R^2, 1 - SSE /
+# SST, with the arable years as case weights)
 weighted_r2 <- function(observed, predicted, w) {
-  1 - sum(w * (observed - predicted)^2) / sum(w * (observed - weighted.mean(observed, w))^2)
+  yardstick::rsq_trad_vec(observed, predicted, case_weights = w)
 }
 
 fit_crop_models <- function(model_data, crop, definitions) {
-  data <- arrow::read_parquet(model_data[1]) |>
-    mutate(across(where(is.character), as.factor))
   crop_col <- str_c("crop_", crop)
+  data <- arrow::read_parquet(model_data[1]) |>
+    mutate(across(where(is.character), as.factor),
+           share = .data[[crop_col]] / arable_years,
+           w = hardhat::frequency_weights(arable_years),
+           x_km = x / 1000, y_km = y / 1000)
   predictors <- model_predictors(data)
   numeric <- predictors[map_lgl(predictors, \(n) is.numeric(data[[n]]))]
   categorical <- setdiff(predictors, numeric)
   # categorical properties with one class only cannot enter the GAM
   categorical <- categorical[map_lgl(categorical, \(n) n_distinct(data[[n]]) > 1)]
   threads <- definitions$site_model_threads
-  share <- data[[crop_col]] / data$arable_years
+  share <- data$share
 
-  # spatial block cross-validation
-  cv <- map(sort(unique(data$fold)), \(k) {
-    train <- data$fold != k
-    test <- data[!train, ]
-    gam <- fit_gam(data[train, ], crop_col, numeric, categorical, threads,
-                   label = str_glue("{crop_col}, fold {k}"))
-    forest <- fit_forest(data[train, ], crop_col, predictors, threads)
-    converged <- gam$converged_fit
-    tibble(
-      fold = k,
-      point = test$point,
-      gam = as.numeric(predict(gam, test, type = "response")),
-      forest = forest_predict(forest, test, predictors, threads),
-      observed = share[!train], w = test$arable_years, converged = converged
-    )
-  }) |>
-    list_rbind()
+  # spatial block cross-validation (rsample): the folds of the model data
+  # (spatialsample blocks, prepare_model_data()); out-of-block predictions
+  # of both models (tune::fit_resamples), whether each GAM converged
+  folds <- sort(unique(data$fold))
+  resamples <- rsample::manual_rset(
+    map(folds, \(k) rsample::make_splits(
+      list(analysis = which(data$fold != k), assessment = which(data$fold == k)), data
+    )),
+    ids = str_c("Fold", folds)
+  )
+  control <- tune::control_resamples(
+    save_pred = TRUE,
+    extract = \(x) isTRUE(workflows::extract_fit_engine(x)$converged_fit)
+  )
+  workflows_cv <- crop_workflows(crop_col, numeric, categorical, threads,
+                                 label = str_glue("{crop_col}, cross-validation"))
+  resampled <- map(workflows_cv, \(wf) tune::fit_resamples(
+    wf, resamples, metrics = yardstick::metric_set(yardstick::rsq_trad), control = control
+  ))
+  predictions <- map(resampled, \(r) tune::collect_predictions(r) |> arrange(.row))
+  cv <- tibble(
+    fold = data$fold[predictions$gam$.row],
+    point = data$point[predictions$gam$.row],
+    gam = predictions$gam$.pred,
+    forest = predictions$forest$.pred[match(predictions$gam$.row, predictions$forest$.row)],
+    observed = share[predictions$gam$.row],
+    w = data$arable_years[predictions$gam$.row]
+  )
+  converged_cv <- unlist(map(resampled$gam$.extracts, \(e) unlist(e$.extracts)))
   performance <- tibble(
     value = crop,
     r2_gam = weighted_r2(cv$observed, cv$gam, cv$w),
     r2_forest = weighted_r2(cv$observed, cv$forest, cv$w)
   )
-  folds <- cv |>
-    summarise(r2_gam = weighted_r2(observed, gam, w), r2_forest = weighted_r2(observed, forest, w),
-              .by = fold) |>
+  # R^2 per fold (yardstick, weighted by the arable years)
+  folds <- map(names(resampled), \(m) tune::collect_metrics(resampled[[m]], summarize = FALSE) |>
+                 transmute(fold = as.integer(str_remove(id, "Fold")), model = m, r2 = .estimate)) |>
+    list_rbind() |>
+    pivot_wider(names_from = model, values_from = r2, names_prefix = "r2_") |>
     mutate(value = crop)
 
   # final models on all points
-  gam <- fit_gam(data, crop_col, numeric, categorical, threads, label = str_glue("{crop_col}, final"))
-  forest <- fit_forest(data, crop_col, predictors, threads, importance = "permutation")
+  workflows_final <- crop_workflows(crop_col, numeric, categorical, threads,
+                                    importance = "permutation",
+                                    label = str_glue("{crop_col}, final"))
+  gam <- workflows::extract_fit_engine(generics::fit(workflows_final$gam, data))
+  forest <- workflows::extract_fit_engine(generics::fit(workflows_final$forest, data))
   performance$deviance_explained <- 1 - gam$deviance / gam$null.deviance
   # dispersion: the variance relative to the binomial (1: binomial)
   performance$dispersion <- gam$sig2
@@ -290,11 +386,13 @@ fit_crop_models <- function(model_data, crop, definitions) {
   # region (farm structure, history, processing plants); above 1: the
   # property follows the location so closely (e.g. a north-south gradient)
   # that the two split their effect arbitrarily
-  gam_location <- fit_gam(data, crop_col, numeric, categorical, threads, location = TRUE,
-                          label = str_glue("{crop_col}, with location"))
+  gam_location <- crop_workflows(crop_col, numeric, categorical, threads, location = TRUE,
+                                 label = str_glue("{crop_col}, with location"))$gam |>
+    generics::fit(data) |>
+    workflows::extract_fit_engine()
   # fits that did not converge (folds, final model, model with location)
-  performance$not_converged <- sum(!distinct(cv, fold, converged)$converged) +
-    !gam$converged_fit + !gam_location$converged_fit
+  performance$not_converged <- sum(!converged_cv) + !gam$converged_fit +
+    !gam_location$converged_fit
   terms_location <- predict(gam_location, type = "terms")
   location <- tibble(
     variable = str_remove_all(colnames(terms_location), "^s\\(|\\)$"),

@@ -9,6 +9,7 @@
 # - hex_km2: size of the hexagons (the minimum of points scaled with it)
 # - sample_share: a random share of the sample points only
 # - method: "kmeans" instead of Ward clustering
+# - years: the crop mix of a period only (first and last year)
 #
 # Compared with the base on the arable sample points (each point gets the
 # stratum of its hexagon, so hexagon sizes can be compared): adjusted Rand
@@ -33,6 +34,7 @@ sensitivity_label <- function(v, definitions) {
     return(str_c(scales::label_percent()(v$sample_share), " of the sample points"))
   }
   if (identical(v$method, "kmeans")) return("k-means instead of Ward")
+  if (!is.null(v$years)) return(str_c("Crop mix ", str_flatten(unlist(v$years), "\u2013")))
   v$name
 }
 
@@ -42,7 +44,8 @@ compute_strata_sensitivity <- function(site_table, model_data, model_files, site
   use_context(definitions, legend_file, states)
   settings <- sensitivity$site_strata_sensitivity
   base_name <- settings$base %||% scenarios$name[1]
-  scenario <- scenarios |> filter(name == base_name)
+  # with the k chosen for the base scenario
+  scenario <- scenarios_k(scenarios, site_strata) |> filter(name == base_name)
   stopifnot("site_strata_sensitivity$base is not a scenario" = nrow(scenario) == 1)
   palette <- scenario_colours(site_strata, scenarios)
   base_colours <- strata_palette(palette, base_name)
@@ -50,9 +53,6 @@ compute_strata_sensitivity <- function(site_table, model_data, model_files, site
   colours <- c(base_colours, strata_colours(12)[-seq_len(min(k, 12))])
 
   table <- arrow::read_parquet(site_table)
-  years_scenario <- seq(scenario$years[[1]][1], scenario$years[[1]][2])
-  table <- table |>
-    select(!(starts_with("crop_") & !any_of(str_c("crop_", years_scenario))))
   hex_km2 <- definitions$site_strata_hex_km2
 
   # strata of one variant, per arable point of the table
@@ -61,7 +61,11 @@ compute_strata_sensitivity <- function(site_table, model_data, model_files, site
     if (!is.null(v$crop_weight)) sc$crop_weight <- as.numeric(v$crop_weight)
     km2 <- v$hex_km2 %||% hex_km2
     share <- v$sample_share %||% 1
-    tab <- table
+    # the crop mix of the years of the variant (years: first and last), else
+    # of the scenario
+    years <- as.integer(unlist(v$years %||% scenario$years[[1]]))
+    tab <- table |>
+      select(!(starts_with("crop_") & !any_of(str_c("crop_", seq(years[1], years[2])))))
     if (share < 1) {
       set.seed(definitions$site_sample_seed)
       tab <- tab[sort(sample(nrow(tab), round(share * nrow(tab)))), ]

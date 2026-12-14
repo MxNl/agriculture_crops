@@ -1,6 +1,6 @@
 # 22. Models of the crop locations: GAM and random forest
 
-- Status: accepted
+- Status: accepted; elevation back in (ADR 28), fitted with tidymodels (ADR 29)
 - Date: 2026-12-02
 - Code: `R/site_models.R`, `R/site_model_diagnostics.R`
 

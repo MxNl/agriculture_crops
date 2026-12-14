@@ -19,16 +19,18 @@
 #   environmental property per group of correlated ones) as normal scores of
 #   its ranks; each predictor weighted by its importance in the models of
 #   the crops (mean share of the GAM's |SHAP|, weighted by crop area or
-#   every crop equally, times the hexagon R^2 of the crop's model)
+#   every crop equally)
 # - crop mix: the shares of the crops (years with the crop / arable years),
 #   square-root transformed (Hellinger); with equal weights also
 #   standardised, so every crop counts equally
 # - both blocks scaled to the same total variance, then weighted by
 #   1 - site_strata_crop_weight and site_strata_crop_weight
 # - Ward clustering (nested: neighbouring strata in the tree can be merged);
-#   site_strata_k strata, with the silhouette and the explained variance of
-#   site_strata_k_range as a diagnostic; a k at a local peak of the
-#   silhouette is marked as supported by the data (silhouette_peaks())
+#   the number of strata from the data: of the k in site_strata_k_range up
+#   to site_strata_k_max, the local peak of the mean silhouette with the
+#   highest silhouette (choose_k(); a scenario may fix its k instead); the
+#   silhouette and the explained variance of site_strata_k_range as a
+#   diagnostic
 #
 # - results/strata/<scenario>/strata_hexagons.parquet: hexagon, stratum,
 #   stability of the hexagon (strata_stability()), arable weight, mean sand content, share of sandy points, class sandy or
@@ -55,8 +57,9 @@
 #   empty without the PAPA data (papa_strata)
 
 # the scenarios of definitions.yml as a table (name, extra_crops,
-# equal_weights, equal_predictors, k, crop_weight, pesticide_weight, years, k_sandy, k_loamy),
-# one row per branch
+# equal_weights, equal_predictors, k, crop_weight, pesticide_weight, years,
+# k_sandy, k_loamy), one row per branch. k NA: from the data (choose_k());
+# after compute_site_strata() scenarios_k() fills in the chosen k
 site_strata_scenarios <- function(definitions) {
   map(definitions$site_strata_scenarios, \(sc) tibble(
     name = sc$name,
@@ -66,17 +69,12 @@ site_strata_scenarios <- function(definitions) {
     # the crops (a site-only reference independent of the crop models)
     equal_predictors = isTRUE(sc$equal_predictors),
     # sandy and loamy apart (sandy_loamy_apart: {sandy: k_sandy, loamy:
-    # k_loamy}): the hexagons first split into sandy and loamy, then k_sandy
-    # and k_loamy strata within
+    # k_loamy}): the hexagons first split into sandy and loamy, then the
+    # strata are split between them in the proportion k_sandy : k_loamy
     k_sandy = as.integer(sc$sandy_loamy_apart$sandy %||% NA),
     k_loamy = as.integer(sc$sandy_loamy_apart$loamy %||% NA),
-    # the number of strata (sandy and loamy apart: their sum), else
-    # site_strata_k
-    k = as.integer(if (!is.null(sc$sandy_loamy_apart)) {
-      sc$sandy_loamy_apart$sandy + sc$sandy_loamy_apart$loamy
-    } else {
-      sc$k %||% definitions$site_strata_k
-    }),
+    # the number of strata: fixed by the scenario, else (NA) from the data
+    k = as.integer(sc$k %||% NA),
     # the weight of the crop mix, else site_strata_crop_weight (0: site only)
     crop_weight = as.numeric(sc$crop_weight %||% definitions$site_strata_crop_weight),
     # the weight of the pesticide load (PAPA, R/papa.R; 0: none); the site
@@ -158,6 +156,35 @@ silhouette_peaks <- function(diagnostics) {
   d$k[peak]
 }
 
+# the number of strata from the data: of the k up to k_max, the silhouette
+# peak with the highest mean silhouette (no peak: the highest silhouette).
+# The silhouette curve is flat (the site conditions change gradually), so
+# its peaks are where the strata separate best, not natural groups
+choose_k <- function(diagnostics, k_max) {
+  d <- filter(diagnostics, k <= k_max)
+  peaks <- intersect(silhouette_peaks(diagnostics), d$k)
+  candidates <- if (length(peaks) > 0) filter(d, k %in% peaks) else d
+  candidates$k[which.max(candidates$silhouette)]
+}
+
+# the scenarios with the k chosen in compute_site_strata() (from the
+# diagnostics: k; sandy and loamy apart: k_sandy and k_loamy from the
+# strata of the sandy hexagons)
+scenarios_k <- function(scenarios, site_strata) {
+  for (i in seq_len(nrow(scenarios))) {
+    paths <- site_strata[str_detect(site_strata, str_c("/", scenarios$name[i], "/"))]
+    path <- \(part) paths[str_detect(paths, str_c("strata_", part, "\\.parquet$"))]
+    diagnostics <- arrow::read_parquet(path("diagnostics"))
+    scenarios$k[i] <- diagnostics$k[diagnostics$chosen]
+    if (!is.na(scenarios$k_sandy[i])) {
+      hexagons <- arrow::read_parquet(path("hexagons"), col_select = c("stratum", "texture"))
+      scenarios$k_sandy[i] <- n_distinct(hexagons$stratum[hexagons$texture == "sandy"])
+      scenarios$k_loamy[i] <- scenarios$k[i] - scenarios$k_sandy[i]
+    }
+  }
+  scenarios
+}
+
 # the feature matrix of the hexagons of a scenario: per hexagon the site
 # scores (weighted by importance, or equally with equal_predictors), the
 # crop shares and, with a pesticide weight, the pesticide load per group;
@@ -186,28 +213,17 @@ strata_features <- function(table, model_data, model_files, scenario, definition
 
   # predictors and their weights: the mean share of |SHAP| of each predictor
   # in the models of the crops, weighted by crop area (or every crop equally)
-  # times the fit of the crop's model: the R^2 of its out-of-block GAM
-  # predictions summed to the hexagons of the strata (0 if negative). A crop
-  # the site properties hardly explain (e.g. potatoes, vegetables) then
-  # hardly decides which properties shape the strata
   predictors <- unique(arrow::read_parquet(model_data[2])$representative)
   models <- map(model_files, readRDS)
   models <- models[map_int(models, \(m) m$performance$value) %in% crops]
   crops <- map_int(models, \(m) m$performance$value)
   area <- crop_area[as.character(crops)]
-  model_points <- arrow::read_parquet(model_data[1], col_select = c("point", "x", "y"))
-  model_points$hex <- point_hexagons(model_points, states, hex_km2)
-  crop_fit <- map(models, \(m) m$cv |> mutate(value = m$performance$value)) |>
-    list_rbind() |>
-    hexagon_r2(model_points) |>
-    transmute(value, fit = pmax(r2_gam, 0))
   importance <- map(models, "importance") |>
     list_rbind() |>
     mutate(share = shap / sum(shap, na.rm = TRUE), .by = value) |>
     filter(variable %in% predictors) |>
     left_join(tibble(value = crops, area = if (equal) 1 else area), by = "value") |>
-    left_join(crop_fit, by = "value") |>
-    summarise(weight = weighted.mean(share, area * fit, na.rm = TRUE), .by = variable)
+    summarise(weight = weighted.mean(share, area, na.rm = TRUE), .by = variable)
   if (equal_predictors) importance$weight <- 1
 
   # site scores of the arable points
@@ -269,7 +285,7 @@ strata_features <- function(table, model_data, model_files, scenario, definition
   }
   # (a crop weight of 0: the crop block is 0 and adds nothing)
   x[!is.finite(x)] <- 0
-  list(hexagons = hexagons, x = x, importance = importance, crop_fit = crop_fit,
+  list(hexagons = hexagons, x = x, importance = importance,
        point_hex = if_else(hex %in% hexagons$hex, hex, NA_integer_), arable = arable,
        base = base)
 }
@@ -334,13 +350,14 @@ compute_site_strata <- function(site_table, model_data, model_files, scenario, d
   # sandy: mean sand content of the hexagon above the threshold (no sand
   # values: loamy)
   sandy <- coalesce(hexagons$sand >= threshold, FALSE)
+  # k strata split between sandy and loamy in the proportion of the scenario
+  split_k <- \(k) {
+    k_s <- max(1L, round(k * scenario$k_sandy / (scenario$k_sandy + scenario$k_loamy)))
+    c(k_s, max(1L, k - k_s))
+  }
   cluster_k <- if (apart) {
-    # k strata split between the classes in the proportion of the scenario
-    \(rows, k) {
-      k_s <- max(1L, round(k * scenario$k_sandy / scenario$k))
-      strata_cluster_apart(x[rows, , drop = FALSE], sandy[rows], k_s, max(1L, k - k_s),
-                             hexagons$base[rows])
-    }
+    \(rows, k) strata_cluster_apart(x[rows, , drop = FALSE], sandy[rows], split_k(k)[1],
+                                    split_k(k)[2], hexagons$base[rows])
   } else {
     \(rows, k) strata_cluster(x[rows, , drop = FALSE], k, hexagons$base[rows])
   }
@@ -354,8 +371,16 @@ compute_site_strata <- function(site_table, model_data, model_files, scenario, d
     within <- sum(map_dbl(split(seq_len(nrow(x)), cl), \(i) sum(scale(x[i, , drop = FALSE], scale = FALSE)^2)))
     tibble(k = k, silhouette = mean_silhouette(d, cl), explained = 1 - within / total)
   }) |>
-    list_rbind() |>
-    mutate(chosen = k == scenario$k)
+    list_rbind()
+  # the number of strata: fixed by the scenario, else from the data
+  if (is.na(scenario$k)) scenario$k <- choose_k(diagnostics, definitions$site_strata_k_max)
+  if (apart) {
+    scenario$k_sandy <- split_k(scenario$k)[1]
+    scenario$k_loamy <- split_k(scenario$k)[2]
+  }
+  diagnostics$chosen <- diagnostics$k == scenario$k
+  message(str_glue("Strata {scenario$name}: k = {scenario$k} (silhouette peaks: ",
+                   "{str_flatten_comma(silhouette_peaks(diagnostics))})"))
 
   # strata numbered by arable area (1 = largest; sandy and loamy apart: the sandy
   # strata first)
@@ -438,6 +463,7 @@ compute_site_strata <- function(site_table, model_data, model_files, scenario, d
 plot_all_site_strata <- function(site_strata, scenarios, variables, definitions, legend_file,
                                  states, accuracy) {
   palette <- scenario_colours(site_strata, scenarios)
+  scenarios <- scenarios_k(scenarios, site_strata)
   map(seq_len(nrow(scenarios)), \(i) {
     paths <- site_strata[str_detect(site_strata, str_c("/", scenarios$name[i], "/"))]
     plot_site_strata(paths, scenarios[i, ], palette, variables, definitions, legend_file, states,

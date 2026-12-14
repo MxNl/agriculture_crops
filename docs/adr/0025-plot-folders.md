@@ -31,12 +31,13 @@ analysis, from the crops to the strata:
 `save_plot()` creates the folders. The file names stay as they were,
 except in `09_strata`, where many figures show the same for different
 scenarios: there a name is made of parts separated by `_`, with `-` only
-within a part, the kind of figure first and then the scenario
-(`<features>_<period>_k<two digits>`), so the figures of one kind sort
-together, and within them by features, period and number of strata:
+within a part, the kind of figure first and then the scenario (its
+features, e.g. `top-crops`; since ADR 28 the number of strata comes from
+the data and the periods are sensitivity variants, so neither is part of
+the name), so the figures of one kind sort together:
 `strata-map_`, `strata-k_`, `strata-stability_`, `strata-structure_<scenario>.png`,
 `compare-scenarios_<a>_vs_<b>.png`, `compare-bkr_<scenario>.png`, `compare-cepi_<scenario>.png`,
-`sensitivity_<base scenario>.png`, `pesticide-intensity.png`.
+`sensitivity_<base scenario>.png`, `pesticide-intensity.png`, `strata-scorecard.png`.
 
 ## Consequences
 

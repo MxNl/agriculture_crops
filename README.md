@@ -24,6 +24,8 @@ The methods are documented as architecture decision records in
   method (`results/strata/sensitivity/`); with the PAPA data
   (`papa_strata: true` and `papa_root` in `definitions.local.yml`, ADR 26)
   the pesticide intensity per crop (`results/pesticides/`), and the
+  scorecard of the strata scenarios (`results/strata/strata_scorecard.csv`:
+  scenario, k, measure, value; ADR 28), the
   plausibility checks of the results (`results/checks/result_checks.csv`,
   ADR 27; the warnings also in the log of `tar_make()`)
 
@@ -37,6 +39,6 @@ numbers, names and colours are those of the plots
 |---|---|
 | `results/strata/strata_hexagons.gpkg` | one feature per hexagon of any scenario: `hex` and the polygon in EPSG:4326 (layer `strata_hexagons`) |
 | `results/strata/strata_map.csv` | one row per scenario and hexagon: `scenario`, `hex`, `stratum`, `name`, `colour` (#RRGGBB, matched across scenarios), `medoid` (typical hexagon of the stratum), `stability` (Jaccard index of the stratum in the bootstrap), `hex_stability` (share of the resamples in which the hexagon fell into the new cluster most similar to its stratum), `crops` (the three largest crop shares of the stratum), `pesticide_kg_ha` (pesticide load of the stratum, kg/ha of arable land and year; empty without the PAPA data) |
-| `results/strata/strata_scenarios.csv` | one row per scenario in the order of `site_strata_scenarios`: `scenario`, `label` (for a button), `k`, `crop_weight`, `pesticide_weight`, `first_year`, `last_year`, `k_supported` (the k is a local peak of the silhouette), `silhouette_peaks` (all such k in `site_strata_k_range`), `mean_stability` (mean Jaccard index of the strata) |
+| `results/strata/strata_scenarios.csv` | one row per scenario in the order of `site_strata_scenarios`: `scenario`, `label` (for a button), `k` (from the data unless the scenario fixes it, ADR 28; may differ between scenarios), `crop_weight`, `pesticide_weight`, `first_year`, `last_year`, `k_supported` (the k is a local peak of the silhouette), `silhouette_peaks` (all such k in `site_strata_k_range`), `mean_stability` (mean Jaccard index of the strata) |
 
 The CSV files are UTF-8, comma-separated, with a decimal point.

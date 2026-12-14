@@ -28,13 +28,13 @@ flowchart TB
   subgraph prep [" "]
     direction TB
     sample("<b>Model data · ADR 22</b><br>200,000 random points; per crop the share of years with the crop: crop years / arable years"):::step
-    select{{"Numeric: one property per group with |Spearman r| ≥ 0.6, the most distinctive; categorical: of two with Cramér's V ≥ 0.8 the one with more classes; without the drivers and elevation"}}:::rule
+    select{{"Numeric: one property per group with |Spearman r| ≥ 0.6, the most distinctive; categorical: of two with Cramér's V ≥ 0.8 the one with more classes; without the drivers"}}:::rule
     sample --> select
   end
 
   subgraph fit [" "]
     direction TB
-    gam("<b>Models · ADR 22</b><br>GAM (quasibinomial): one smooth per numeric property, categorical properties as random effects"):::step
+    gam("<b>Models · ADR 22, 29</b><br>tidymodels workflows: GAM (mgcv::bam, quasibinomial): one smooth per numeric property, categorical properties as random effects"):::step
     forest("Random forest, weighted by the arable years, leaves as weighted means"):::step
     o1(["Importance (mean |SHAP|, permutation) and response curves with 95 % bands"]):::out
     gam --> o1
@@ -43,7 +43,7 @@ flowchart TB
 
   subgraph check [" "]
     direction TB
-    cv("<b>Validation · ADR 22</b><br>Spatial cross-validation: 50 km blocks in 5 folds"):::step
+    cv("<b>Validation · ADR 22, 29</b><br>Spatial cross-validation (spatialsample, tune, yardstick): 50 km blocks in 5 folds"):::step
     r2("R² of the points and of hexagons of 25, 100 and 400 km²"):::step
     diag("Calibration, concurvity, dispersion, GAM with a smooth of the location, residual maps with Moran's I"):::step
     o2(["Diagnostics and R² against the scale"]):::out
