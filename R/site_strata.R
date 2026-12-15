@@ -15,7 +15,7 @@
 #
 # - units: hexagons of site_strata_hex_km2 with >= site_strata_min_points
 #   arable sample points
-# - site: per hexagon the mean of each model predictor (R/site_models.R: one
+# - site: per hexagon the mean of each numeric model predictor (R/site_models.R: one
 #   environmental property per group of correlated ones) as normal scores of
 #   its ranks; each predictor weighted by its importance in the models of
 #   the crops (mean share of the GAM's |SHAP|, weighted by crop area or
@@ -146,8 +146,9 @@ mean_silhouette <- function(d, cl) mean(silhouette_widths(d, cl))
 # is the chosen k supported by the data? the k in site_strata_k_range whose
 # mean silhouette is a local peak (at least that of both neighbours, so not
 # the ends of the range): there the strata separate better than with one
-# more or one fewer; a k off a peak was set for the scenario matrix (the same
-# k across scenarios), not because the data suggest it (ADR 24)
+# more or one fewer; choose_k() takes the peak with the highest silhouette up to
+# site_strata_k_max (ADR 28), a k off a peak means no peak up to it or a k
+# fixed by the scenario
 silhouette_peaks <- function(diagnostics) {
   d <- arrange(diagnostics, k)
   s <- d$silhouette
@@ -548,9 +549,6 @@ plot_site_strata <- function(site_strata, scenario, palette, variables, definiti
   axis_strata <- marquee::element_marquee(
     hjust = 0.5, style = marquee::classic_style(align = "center", margin = marquee::trbl(0))
   )
-  axis_strata_left <- marquee::element_marquee(
-    hjust = 1, style = marquee::classic_style(align = "right", margin = marquee::trbl(0))
-  )
   plot_site <- profiles |>
     mutate(
       short = fct_reorder(short, weight),
@@ -600,12 +598,12 @@ plot_site_strata <- function(site_strata, scenario, palette, variables, definiti
                     wrap_elements(full = plot_site / plot_crops + plot_layout(heights = c(1.4, 1)))) +
     plot_layout(widths = c(1.1, 1)) +
     plot_annotation(
-      title = str_glue("Strata of the arable land: similar site and crop mix ({scenario$name})"),
+      title = str_glue("Strata of the arable land: similar site{if (scenario$crop_weight > 0) ' and crop mix' else ''} ({scenario$name})"),
       subtitle = str_glue(
         "Hexagons of {definitions$site_strata_hex_km2} km\u00B2 grouped into {k} strata (Ward ",
-        "clustering) by their site properties (one per group of correlated ones, {weight_text}) ",
-        "and their crop mix ({crop_text}; ",
-        "{scales::label_percent()(scenario$crop_weight)} of the weight){pesticide_text}. ",
+        "clustering) by their site properties (one per group of correlated ones, {weight_text})",
+        "{if (scenario$crop_weight > 0) str_glue(' and their crop mix ({crop_text}; ', scales::label_percent()(scenario$crop_weight), ' of the weight)') else '; the crop mix not used'}",
+        "{pesticide_text}. ",
         "{texture_text}Strata need not be connected. Legend: the two most distinctive site properties, the ",
         "most over-represented crop, ",
         "{if (pesticide) 'the pesticide group farthest from the national load, ' else ''}",
@@ -677,8 +675,8 @@ plot_site_strata <- function(site_strata, scenario, palette, variables, definiti
       subtitle = str_glue(
         "Left: Ward clustering with k strata; the chosen k ({k}) is marked, circled: the k at ",
         "a local peak of the silhouette ({str_flatten_comma(peaks)}), where the strata separate ",
-        "better than with one more or fewer; a k off a peak is a setting of the scenario ",
-        "matrix, not suggested by the data. Middle: within the ",
+        "better than with one more or fewer; the chosen k is the peak with the highest silhouette up to ",
+        "{definitions$site_strata_k_max} (off a peak: none up to it, or k fixed by the scenario). Middle: within the ",
         "chosen {k} strata, the share of the top crops' area in the largest of them (its x axis ",
         "counts strata of this partition, not k); dashed: 80%. Right: how ",
         "often each stratum reappears when the hexagons are resampled ",
@@ -689,75 +687,73 @@ plot_site_strata <- function(site_strata, scenario, palette, variables, definiti
   save_plot(str_glue("plots/09_strata/strata-k_{scenario$name}.png"), plot_choice, width = 22, height = 8, dpi = 300,
             bg = "white")
 
-  # 3. stability of the hexagons in three classes, the same in the map and
-  # the bars: the core (>= 0.75) in the stratum's colour, the others faded
-  # towards grey (not transparent: pale strata would vanish against white)
+  # 3. stability of the hexagons: one small map per stratum, its hexagons in
+  # three classes as shades of its colour (core full, the others paler), the
+  # hexagons of the other strata grey; one hue per map keeps the classes
+  # apart, also for pale strata
   levels_core <- c("Core (\u2265 0.75)", "0.5\u20130.75", "Unstable (< 0.5)")
   fade <- c(0, 0.5, 0.8)
   stability_class <- \(x) factor(case_when(x >= 0.75 ~ levels_core[1], x >= 0.5 ~ levels_core[2],
                                            .default = levels_core[3]), levels = levels_core)
-  class_colour <- \(stratum, class) mix_colours(colours[stratum], "#C8C8C8",
-                                                fade[as.integer(class)])
-  # legend: the three classes on a mid grey
-  legend_colours <- set_names(mix_colours(rep("#505050", 3), "#C8C8C8", fade), levels_core)
-  legend_layer <- \(x, y) geom_point(
-    data = tibble(x = x, y = y, class = factor(levels_core, levels = levels_core)),
-    aes(x, y, colour = class), shape = 15, size = 0, inherit.aes = FALSE
-  )
-  legend_scale <- scale_colour_manual(
-    values = legend_colours, name = "Stability of the hexagon (map and bars)", drop = FALSE,
-    guide = guide_legend(override.aes = list(size = 6), title.position = "top")
-  )
   hex_stability <- hex_sf |>
     filter(!is.na(stability)) |>
-    mutate(class = stability_class(stability), fill = class_colour(stratum, class))
-  core <- hex_stability |>
+    mutate(class = stability_class(stability),
+           fill = mix_colours(colours[stratum], "#FFFFFF", fade[as.integer(class)]))
+  # per stratum the share of its arable land in each class, in the panel title
+  shares <- hex_stability |>
     st_drop_geometry() |>
     summarise(base = sum(base), .by = c(stratum, class)) |>
-    mutate(share = base / sum(base), fill = class_colour(stratum, class), .by = stratum) |>
-    mutate(class = factor(class, levels = rev(levels_core)))
-  centre <- st_coordinates(st_centroid(st_union(hex_stability)))
-  plot_stability_map <- hex_stability |>
-    ggplot() +
-    geom_sf(aes(fill = fill), colour = NA) +
-    geom_sf(data = states, fill = NA, colour = "grey30", linewidth = 0.15) +
-    legend_layer(centre[1], centre[2]) +
+    complete(stratum, class, fill = list(base = 0)) |>
+    mutate(share = base / sum(base), .by = stratum) |>
+    arrange(stratum, class) |>
+    summarise(classes = str_flatten(str_c(
+      c("core", "0.5\u20130.75", "unstable"), " ",
+      scales::label_percent(accuracy = 1)(share)
+    ), " \u00B7 "), .by = stratum)
+  panel_labels <- strata |>
+    inner_join(shares, by = "stratum") |>
+    mutate(panel = str_c(str_wrap(label, 45), "\n", classes))
+  hex_stability <- hex_stability |>
+    mutate(panel = factor(panel_labels$panel[match(stratum, panel_labels$stratum)],
+                          levels = panel_labels$panel))
+  n_col <- min(4, ceiling(sqrt(nrow(panel_labels))) + 1)
+  n_row <- ceiling(nrow(panel_labels) / n_col)
+  # legend: the three classes as shades of a neutral grey
+  legend_colours <- set_names(mix_colours(rep("#404040", 3), "#FFFFFF", fade), levels_core)
+  plot_stability_all <- ggplot() +
+    geom_sf(data = hex_sf |> select(geometry), fill = "grey90", colour = NA) +
+    geom_sf(aes(fill = fill), data = hex_stability, colour = NA) +
+    geom_sf(data = states, fill = NA, colour = "grey40", linewidth = 0.1) +
+    # invisible points for the legend of the classes
+    geom_point(aes(x, y, colour = class), shape = 15, size = 0,
+               data = tibble(x = st_coordinates(st_centroid(st_union(states)))[1],
+                             y = st_coordinates(st_centroid(st_union(states)))[2],
+                             class = factor(levels_core, levels = levels_core))) +
+    facet_wrap(~panel, ncol = n_col) +
     scale_fill_identity() +
-    legend_scale +
+    scale_colour_manual(
+      values = legend_colours, drop = FALSE,
+      name = "Stability of the hexagon (shades of the stratum's colour; grey: other strata)",
+      guide = guide_legend(override.aes = list(size = 6), title.position = "top")
+    ) +
     coord_sf(datum = NA) +
-    theme_maps() +
-    theme(legend.position = "bottom")
-  # stacked per stratum, in the colours of the map
-  plot_core <- core |>
-    mutate(stratum = factor(strata$axis[stratum], levels = rev(strata$axis))) |>
-    ggplot(aes(share, stratum, fill = fill, group = class)) +
-    geom_col(width = 0.7, colour = "white", linewidth = 0.3) +
-    geom_text(aes(label = if_else(share >= 0.06, scales::label_percent(accuracy = 1)(share), "")),
-              position = position_stack(vjust = 0.5), size = 3, colour = "grey10") +
-    scale_fill_identity() +
-    scale_x_continuous(labels = scales::label_percent(), expand = expansion(0)) +
-    labs(x = "Share of the stratum's arable land", y = NULL,
-         title = "Core and unstable part of each stratum") +
-    theme_charts() +
-    theme(axis.text.y.left = axis_strata_left,
-          plot.title = element_text(size = rel(0.9)))
-  plot_stability_all <- (plot_stability_map | plot_core) +
-    plot_layout(widths = c(1.4, 1)) +
-    plot_annotation(
-      title = str_glue("How robust is the stratum of each hexagon? ({scenario$name})"),
+    labs(
+      title = str_glue("Where is each stratum robust? ({scenario$name})"),
       subtitle = str_glue(
         "The hexagons resampled {definitions$site_strata_bootstrap} times and reclustered ",
         "(Hennig 2007); stability of a hexagon: the share of the resamples it was drawn in where ",
-        "it fell into the new cluster most similar to its stratum. Full colour: the core ",
-        "(\u2265 0.75); greyer: often in another stratum, mostly at the transition between strata, ",
-        "as the site conditions change gradually. Sites for the field trials are best chosen in ",
-        "the core of a stratum."
+        "it fell into the new cluster most similar to its stratum. One map per stratum: full ",
+        "colour the core (\u2265 0.75), paler: often in another stratum, mostly at the ",
+        "transition between strata, as the site conditions change gradually. Above each map ",
+        "of a stratum: the share of its arable land per class. Sites for the field trials are best ",
+        "chosen in the core of a stratum."
       ),
-      caption = caption_strata,
-      theme = theme_charts()
-    )
+      caption = caption_strata
+    ) +
+    theme_maps() +
+    theme(legend.position = "bottom", strip.text = element_text(size = rel(0.8), hjust = 0))
   save_plot(str_glue("plots/09_strata/strata-stability_{scenario$name}.png"), plot_stability_all,
-            width = 20, height = 12, dpi = 300, bg = "white")
+            width = 4.5 * n_col + 1, height = 5.2 * n_row + 3.5, dpi = 300, bg = "white")
 
   logged_plots()
 }

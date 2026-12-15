@@ -1,7 +1,7 @@
-# Models of the crop locations from the site properties and non-site drivers
-# (targets model_data, model_crop, model_results; plots in plots_site_models).
+# Models of the crop locations from the site properties (targets model_data,
+# model_crop; plots in plots_site_models; fitted with tidymodels, ADR 29).
 #
-# Per crop (the site_map_crops largest): the share of years with the crop at
+# Per crop (the site_map_crops largest, plus site_crops_extra): the share of years with the crop at
 # a sample point (crop years / arable years), from one property per group
 # of correlated ones (|r| >= site_model_redundancy_r) and the categorical
 # properties, on a random subsample of site_model_n points; without the

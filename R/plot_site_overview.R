@@ -8,7 +8,7 @@
 #   with crops and properties ordered by similarity (dendrograms)
 # - plots/site_profile_shapes.png: per crop (one row of panels) the shift of
 #   each property as a filled area around 0, a compact profile shape
-# - plots/site_regions_k<k>.png: site regions of the arable land (map), their
+# - plots/07_site_maps/site_regions_k<k>.png: site regions of the arable land (map), their
 #   site properties and crop mix, per k of site_regions_k;
 #   site_regions_k_choice.png the silhouette and explained variance per k
 

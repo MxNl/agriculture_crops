@@ -23,11 +23,11 @@ The methods are documented as architecture decision records in
   (`results/strata/<scenario>/`) and their sensitivity to the choices of the
   method (`results/strata/sensitivity/`); with the PAPA data
   (`papa_strata: true` and `papa_root` in `definitions.local.yml`, ADR 26)
-  the pesticide intensity per crop (`results/pesticides/`), and the
-  scorecard of the strata scenarios (`results/strata/strata_scorecard.csv`:
-  scenario, k, measure, value; ADR 28), the
-  plausibility checks of the results (`results/checks/result_checks.csv`,
-  ADR 27; the warnings also in the log of `tar_make()`)
+  the pesticide intensity per crop (`results/pesticides/`); the scorecard
+  of the strata scenarios (`results/strata/strata_scorecard.csv`:
+  scenario, k, measure, value; ADR 28); the plausibility checks of the
+  results (`results/checks/result_checks.csv`, ADR 27; the warnings also in
+  the log of `tar_make()`)
 
 ### Strata for the interactive map of the Quarto report
 

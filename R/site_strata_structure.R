@@ -201,8 +201,10 @@ plot_strata_structure_scenario <- function(paths, scenario, colours, variables, 
     plot_annotation(
       title = str_glue("How the strata relate to each other ({scenario$name})"),
       subtitle = str_glue(
-        "Feature space of the clustering (site properties weighted by importance and crop ",
-        "mix, {scales::label_percent()(scenario$crop_weight)} of the weight). The strata hold ",
+        "Feature space of the clustering (site properties weighted by importance",
+        "{if (scenario$crop_weight > 0) str_c(', crop mix ', scales::label_percent()(scenario$crop_weight), ' of the weight') else ''}",
+        "{if ((scenario$pesticide_weight %||% 0) > 0) str_c(', pesticide load ', scales::label_percent()(scenario$pesticide_weight)) else ''}",
+        "). The strata hold ",
         "{scales::label_percent(accuracy = 1)(explained)} of the variance between them; mean ",
         "silhouette width {scales::label_number(accuracy = 0.01)(mean(silhouette$s))}. ",
         "Strata that merge low in the tree, have close centres and many hexagons with a ",

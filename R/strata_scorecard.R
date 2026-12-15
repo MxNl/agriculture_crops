@@ -1,4 +1,4 @@
-# Scorecard of the strata scenarios (target strata_scorecard): every scenario
+# Scorecard of the strata scenarios (target strata_scorecard_plots): every scenario
 # measured with the same yardsticks, so they can be compared although each
 # clusters different features (its own silhouette is not comparable):
 #

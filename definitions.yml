@@ -166,7 +166,7 @@ site_rank_n: 8
 # site regions (clusters of arable land with similar site properties): their
 # number (one or several), or "auto" = the k with the largest mean silhouette width within
 # site_regions_k_range. The silhouette and the share of explained variance
-# of each k in the range are always shown (plots/site_regions_k_choice.png);
+# of each k in the range are always shown (plots/07_site_maps/site_regions_k_choice.png);
 # where the site properties form a continuum without natural groups, the
 # silhouette only falls with k and k is a choice of resolution. One map per k
 site_regions_k: [6, 10]
@@ -189,7 +189,7 @@ site_model_redundancy_r: 0.6
 # properties left out of the models (and so out of the strata features),
 # e.g. [elevation]; empty: all. Elevation stays in: a proxy for several
 # others (frost days, radiation, slope), but it varies smoothly in space
-# and keeps the strata connected (ADR 22, ADR 24)
+# and keeps the strata connected (ADR 28)
 site_model_exclude: []
 # hexagon areas (km2) of the R^2 against the scale of aggregation
 # (plots/08_site_models/site_models_r2_scales.png)
@@ -215,7 +215,8 @@ site_strata_crop_weight: 0.5
 # (crop_weight, else site_strata_crop_weight; 0 = site only), the weight of
 # the pesticide load (pesticide_weight), sandy and loamy apart
 # (sandy_loamy_apart: the proportion of the strata in the two classes), and
-# optionally a fixed k (else from the data, site_strata_k_max) and the years
+# optionally every site property equally (equal_predictors: true), a fixed
+# k (else from the data, site_strata_k_max) and the years
 # of the crop mix (first and last, else all years). The robustness checks
 # (periods, weights, hexagon size, method) are in site_strata_sensitivity.
 # The first is the reference of the colours: a stratum of another scenario
@@ -284,10 +285,10 @@ bkr_field: BKR
 cepi_compare: false
 cepi_path: //fileshare/Daten/CEPI/REG_CEPI_6.shp
 cepi_field: CEPI_6_ID
-# maps of the comparisons with the soil-climate and CEPI regions: each part
-# of a region moved away from the centre of Germany by this share of its
-# distance, so the strata crossing a region boundary break apart (0: off)
-compare_regions_explode: 0.18
+# maps of the comparisons with the soil-climate and CEPI regions: up to this
+# many regions one small map per region (the strata of its hexagons), with
+# more regions one map with the region boundaries
+compare_regions_facets_max: 12
 # plausibility checks of the results (R/result_checks.R, target
 # result_checks; results/checks/result_checks.csv): above (or below) these
 # limits a result is marked warn, a reason to look at it, not an error

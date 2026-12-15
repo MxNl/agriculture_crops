@@ -14,7 +14,7 @@ follow.
 
 ## Decision
 
-- Per crop (the `site_map_crops` largest): the share of years with the crop
+- Per crop (the `site_map_crops` largest, plus `site_crops_extra`): the share of years with the crop
   at a sample point (crop years / arable years), on a random subsample of
   `site_model_n` (200,000) arable points.
 - Predictors: one numeric property per group of properties correlated by
@@ -51,7 +51,9 @@ follow.
   predictors: whether the crops follow them or they the crops is not clear.
   Without them the R² of maize falls from 0.32 to 0.29; the other crops
   change little.
-- Properties in `site_model_exclude` are not predictors: elevation, a
+- Properties in `site_model_exclude` are not predictors (empty since
+  ADR 28: elevation is back in, for more connected strata). Until ADR 28
+  this was elevation, a
   proxy for several others (Spearman r with frost days 0.77, radiation
   0.65, slope 0.44; it stood for coarse fragments and valley bottom, with a
   concurvity of 0.89). With it, elevation was the most important property
@@ -61,7 +63,7 @@ follow.
   the properties it stood for took its share (autumn precipitation, growing
   degree days, silt, pH, radiation, summer water balance, and valley
   bottom as the new representative of its group). The strata changed
-  moderately (top-crops_all-years_k08: adjusted Rand index 0.67 with the strata with
+  moderately (then `top-crops_all-years_k08`: adjusted Rand index 0.67 with the strata with
   elevation; mean stability 0.56 to 0.64).
 - Each predictor stands for its group: the plots name the group members
   (curve panels: "Frost days (+ Temperature, …)"; importance plot: a note
@@ -111,7 +113,8 @@ follow.
 - Effects are associations. Without the non-site drivers, part of a
   property's effect can stand for the region (spatial confounding
   diagnostic above).
-- Needs the R packages mgcv (part of R) and ranger.
+- Needs the R packages mgcv (part of R), ranger, tidymodels and
+  spatialsample (ADR 29).
 - Diagnostics on 100,000 real sample points (v2.0): R² of the GAM 0.29–0.32
   for maize, winter wheat and winter rye, 0.19–0.23 for sugar beet and
   rapeseed, ≤ 0.1 for the others; the forest is 0.01–0.06 higher (most for

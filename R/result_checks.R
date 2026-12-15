@@ -37,9 +37,9 @@ check_results <- function(model_crop, model_data, site_strata, scenarios, pestic
   # results from before the count of the fits not converged
   if (!"not_converged" %in% names(performance)) performance$not_converged <- 0L
   # the R^2 at the scale of the strata: the out-of-block predictions summed
-  # to the hexagons of site_strata_hex_km2 (as for the weights of the crops
-  # in the strata; the R^2 of single points is low by nature, as the crop of
-  # a field also depends on the rotation)
+  # to the hexagons of site_strata_hex_km2, the scale of the strata (the R^2
+  # of single points is low by nature, as the crop of a field also depends on
+  # the rotation)
   points <- arrow::read_parquet(model_data[1], col_select = c("point", "x", "y"))
   points$hex <- point_hexagons(points, states, definitions$site_strata_hex_km2)
   hex_r2 <- map(models, \(m) m$cv |> mutate(value = m$performance$value)) |>
@@ -52,7 +52,7 @@ check_results <- function(model_crop, model_data, site_strata, scenarios, pestic
   models <- with(performance, bind_rows(
     check_rows(str_glue("model: R\u00b2 of the GAM in hexagons of {definitions$site_strata_hex_km2} km\u00b2"),
                crop, r2_hex, r2_hex < limits$model_hex_r2_min, str_c("< ", limits$model_hex_r2_min),
-               "the site properties explain little of where the crop grows; it hardly shapes the strata"),
+               "the site properties explain little of where the crop grows; its importances still weight the strata by its area, so read its curves and weights with care"),
     check_rows("model: R\u00b2 forest minus GAM", crop, r2_forest - r2_gam,
                r2_forest - r2_gam > limits$model_r2_gap, str_c("> ", limits$model_r2_gap),
                "the forest finds structure the GAM misses (interactions); its curves are incomplete"),
@@ -77,7 +77,7 @@ check_results <- function(model_crop, model_data, site_strata, scenarios, pestic
     crops <- arrow::read_parquet(path("crops"))
     size <- count(hexagons, stratum)
     k <- diagnostics$k[diagnostics$chosen]
-    k_range <- range(diagnostics$k)
+    peaks <- silhouette_peaks(diagnostics)
     unstable <- with(hexagons, sum(base[coalesce(stability, 0) < 0.5]) / sum(base))
     crop_sum <- summarise(crops, share = sum(share), .by = stratum)
     bind_rows(
@@ -93,9 +93,9 @@ check_results <- function(model_crop, model_data, site_strata, scenarios, pestic
                  unstable, unstable > limits$strata_unstable_share,
                  str_c("> ", limits$strata_unstable_share),
                  "much of the area at transitions between strata (strata-stability plot)"),
-      check_rows("strata: k at the edge of the k range", name, k,
-                 k %in% k_range, str_c(k_range, collapse = " or "),
-                 "the silhouette may favour a k outside site_strata_k_range"),
+      check_rows("strata: k not at a peak of the silhouette", name, k,
+                 !k %in% peaks, "no peak",
+                 "no peak up to site_strata_k_max (the highest silhouette taken) or k fixed by the scenario; the strata do not separate better than with one more or fewer"),
       check_rows("strata: largest sum of the crop shares in a stratum", name,
                  max(crop_sum$share), max(crop_sum$share) > 1 + 1e-6, "> 1",
                  "the crop shares of a stratum add up to more than its arable land")

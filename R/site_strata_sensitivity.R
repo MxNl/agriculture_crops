@@ -199,7 +199,7 @@ plot_strata_sensitivity <- function(strata_sensitivity, site_strata, scenarios, 
     plot_annotation(
       title = str_glue("How sensitive are the strata to the choices of the method? ({base_name})"),
       subtitle = str_glue(
-        "The strata recomputed with one choice changed at a time; colours matched to the base ",
+        "The strata recomputed with one choice changed at a time, each with the k of the base; colours matched to the base ",
         "strata (lighter and darker shades: a base stratum split, new colour: no counterpart). ",
         "Compared on the arable sample points (each with the stratum of its hexagon): adjusted ",
         "Rand index (0 = as by chance, 1 = identical) and per base stratum the Jaccard index ",

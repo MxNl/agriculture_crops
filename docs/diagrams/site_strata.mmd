@@ -37,10 +37,10 @@ flowchart TB
 
   subgraph features [" "]
     direction TB
-    weights("<b>Features · ADR 24, 28</b><br>Weights of the model predictors: importance × crop area, or all equal"):::step
+    weights("<b>Features · ADR 24, 28</b><br>Weights of the numeric model predictors: importance, crops weighted by area or every crop equally"):::step
     hex("Hexagons of 100 km² with ≥ 30 arable sample points"):::step
     site("Site: normal scores of the predictors, weighted"):::step
-    crops("Crop mix: square roots of the crop shares"):::step
+    crops("Crop mix: square roots of the crop shares, standardised when every crop counts equally"):::step
     load("Pesticide load: Σ crop share × kg/ha, per group"):::step
     blocks{{"Blocks scaled to equal variance, weighted: crop mix 0.5, pesticide load per scenario"}}:::rule
     weights --> site

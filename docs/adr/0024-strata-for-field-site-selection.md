@@ -19,12 +19,13 @@ data-driven regions with expert labels).
 
 - Units: hexagons of `site_strata_hex_km2` (100 km²) with ≥
   `site_strata_min_points` (30) arable sample points.
-- Site: per hexagon the mean of each model predictor (ADR 22: one
+- Site: per hexagon the mean of each numeric model predictor (ADR 22: one
   environmental property per group of correlated ones, without the non-site
   drivers) as normal scores of its ranks, weighted by its importance in the
-  models of the top crops (mean share of |SHAP|, weighted by crop area
-  times the R² of the crop's model on the hexagons of the strata, negative
-  R² as 0). A crop the site properties hardly explain then hardly decides
+  models of the top crops (mean share of |SHAP|, weighted by crop area;
+  until ADR 28 also times the R² of the crop's model on the hexagons of the
+  strata, negative R² as 0). With that factor a crop the site properties
+  hardly explain hardly decided
   which properties shape the strata: the hexagon R² (100 km², spatial
   cross-validation, 100,000 sample points) is 0.69–0.78 for maize, winter
   wheat, rapeseed and winter rye, 0.50 for sugar beet and 0.25–0.41 for
@@ -36,7 +37,8 @@ data-driven regions with expert labels).
 - Ward clustering: nested strata, so experts can merge neighbouring strata
   in the tree. No spatial constraint: a stratum may consist of separate
   areas with the same setting.
-- `site_strata_k` (10) strata. Diagnostics for k = 4–20 (silhouette,
+- k strata: until ADR 28 `site_strata_k` (10), now chosen per scenario
+  from the silhouette (`choose_k()`, up to `site_strata_k_max`, 12). Diagnostics for k = 4–20 (silhouette,
   explained variance) and the coverage of the top crops' area by the
   largest strata (`plots/09_strata/strata-k_<scenario>.png`).
 - Names from the two most distinctive site properties (weighted by
@@ -53,23 +55,24 @@ data-driven regions with expert labels).
     area weights would leave them about 2 % of the weight;
   - `site-only`: crop weight 0, the strata from the site alone, to see
     how much the crop mix shapes them; the site properties keep their
-    weights from the crop models (importance × crop area × hexagon R²), so
+    weights from the crop models (importance × crop area; × hexagon R²
+    until ADR 28), so
     "site only" means site, weighted by its relevance for the crops;
-  - `site-equal`: crop weight 0 and every site property weighted equally
+  - until ADR 28 (now variants of the sensitivity analysis): `site-equal`: crop weight 0 and every site property weighted equally
     (`equal_predictors`), a site-only reference independent of the crop
     models (as the site regions of ADR 20, but on the hexagons and with
     Ward); compared with `site-only` (k = 8);
-  - periods `_2017-2020` and `_2021-2025`: the crop mix of two periods only
+  - until ADR 28 (now variants of the sensitivity analysis): periods `_2017-2020` and `_2021-2025`: the crop mix of two periods only
     (`years`), to check that the strata are stable in time.
-- Scenario matrix (December 2026, 21 scenarios, plus the two-level one): the crop sets `top-crops`
+- Until ADR 28 (now five scenarios, names without period and k): scenario matrix (December 2026, 21 scenarios, plus the two-level one): the crop sets `top-crops`
   and `plus-potatoes-vegetables`, each with k = 6, 8 and 11, each for all
   years and both periods; `site-only` with k = 6, 8 and 11, without periods
   (with crop weight 0 the years do not enter the clustering). The first,
   `top-crops_all-years_k08`, is the reference of the colours. Compared
   (`site_strata_comparisons`, 16 pairs): neighbouring k of a crop set, the
   crop sets at the same k, and the two periods of each scenario.
-- Two levels, sandy and loamy soils (`texture: {sandy, loamy}` in a
-  scenario; `top-crops-sandy-loamy-apart_all-years_k08` with 3 + 5 strata): as the PLAP sites are
+- Two levels, sandy and loamy soils (`sandy_loamy_apart: {sandy, loamy}`
+  in a scenario; `sandy-loamy-apart`, the strata split 3 : 5): as the PLAP sites are
   chosen on sandy and loamy soils, the hexagons are first split by the mean
   sand content of their arable points (SoilGrids, 0–30 cm) at
   `site_strata_texture_sand` (50 %), the trough between the two modes of
@@ -99,14 +102,16 @@ data-driven regions with expert labels).
   the years, `ACCURACIES_CropTypes_Germany.txt`) is shown with the crops in
   the strata and model figures, so classes with weaker maps (forage,
   other winter cereals) are read with care.
-- Each scenario has its own number of strata `k`; in December 2026 chosen
+- Until ADR 28: each scenario had its own number of strata `k`; in December 2026 chosen
   from the silhouette peaks on the v2.1 data: `top-crops` with 8 and 11,
   `plus-potatoes-vegetables` with 11 (site regions: 10); k = 6 and the
   remaining combinations added for a complete scenario matrix.
 - Pesticide load (ADR 26): with the PAPA data, scenario
-  `top-crops-pesticides_all-years_k08` adds the load per pesticide group of the
+  `pesticides` adds the load per pesticide group of the
   hexagons as a third block of the features.
-- Whether the data support a scenario's k is marked, not enforced: a k is
+- Until ADR 28 (now k is the peak with the highest silhouette up to
+  `site_strata_k_max`):
+  whether the data support a scenario's k is marked, not enforced: a k is
   supported where the mean silhouette is a local peak in k = 4–20 (at least
   that of both neighbours, `silhouette_peaks()`), i.e. the strata separate
   better than with one more or one fewer. The k figure circles the peaks
@@ -157,18 +162,23 @@ data-driven regions with expert labels).
   `cepi_path` in `definitions.local.yml`, `cepi_field`); region of a
   hexagon: the one its centre lies in. The CEPI regions are the closest
   existing counterpart of the scenario with the pesticide load (ADR 26).
-  The maps of these comparisons are exploded (`compare_regions_explode`,
-  0.18): each connected part of a region moves away from the centre of
-  Germany by this share of its distance, with the hexagons whose centre
-  lies in it, so a stratum that crosses a region boundary breaks apart.
+  Maps of these comparisons: up to `compare_regions_facets_max` (12)
+  regions one small map per region with the strata of its hexagons (the
+  other hexagons grey), so the strata within each region can be read
+  directly; with more regions one map with the region boundaries. (An
+  exploded map, each part of a region moved away from the centre, was
+  dropped: regions of several separate parts did not move apart clearly.)
 
 - Stability of each hexagon (`plots/09_strata/strata-stability_<scenario>.png`,
   column `stability` of `strata_hexagons.parquet`, `hex_stability` in the
   export): in the same bootstrap as the stability of the strata, the share
   of the resamples a hexagon was drawn in where it fell into the new
-  cluster most similar to its stratum. Mapped as the transparency of the
-  stratum's colour: full colour = the core of the stratum (≥ 0.75), light
-  = often in another stratum, mostly at the transitions between strata.
+  cluster most similar to its stratum. Mapped as one small map per
+  stratum, its hexagons in three shades of its colour: full colour = the
+  core of the stratum (≥ 0.75), paler = 0.5–0.75 and unstable (< 0.5),
+  mostly at the transitions between strata; the other strata grey, so the
+  classes stay apart also for pale strata. The share of each class is in
+  the title of each map.
   Field sites are best chosen in the core. On 100,000 sample points about
   64 % of the hexagons are core and 12–19 % unstable (< 0.5).
 

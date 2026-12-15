@@ -241,39 +241,11 @@ compare_strata_regions <- function(site_strata, scenarios, regions_path, definit
     distinct(hex, .keep_all = TRUE)
   region_lines <- st_cast(st_boundary(regions), "MULTILINESTRING")
 
-  # exploded map (compare_regions_explode > 0): every connected part of a
-  # region shifted away from the centre of Germany by this share of its
-  # distance, with the hexagons whose centre lies in it; the gaps follow the
-  # region boundaries, so a stratum that crosses a boundary breaks apart
-  explode <- as.numeric(definitions$compare_regions_explode %||% 0)
-  if (explode > 0) {
-    # (casting a part that is already a polygon only gives a message)
-    parts <- suppressWarnings(suppressMessages(
-      regions |>
-        st_set_agr("constant") |>
-        st_collection_extract("POLYGON") |>
-        st_cast("MULTIPOLYGON") |>
-        st_cast("POLYGON")
-    )) |>
-      mutate(part = row_number())
-    centre <- st_coordinates(st_centroid(st_union(states)))
-    offsets <- explode * sweep(st_coordinates(st_centroid(st_geometry(parts))), 2, centre)
-    shift <- \(geometry, part) st_sfc(
-      map2(geometry, part, \(g, p) g + offsets[p, ]), crs = st_crs(geometry)
-    )
-    hex_part <- st_join(centres, parts |> select(part), join = st_intersects) |>
-      st_drop_geometry() |>
-      distinct(hex, .keep_all = TRUE) |>
-      filter(!is.na(part))
-    hex_sf_map <- hex_sf |> inner_join(hex_part, by = "hex")
-    st_geometry(hex_sf_map) <- shift(st_geometry(hex_sf_map), hex_sf_map$part)
-    # outlines of the parts of at least one hexagon
-    parts <- parts |> filter(as.numeric(st_area(parts)) >= definitions$site_strata_hex_km2 * 1e6)
-    region_lines_map <- st_sf(geometry = shift(st_geometry(st_boundary(parts)), parts$part))
-  } else {
-    hex_sf_map <- hex_sf
-    region_lines_map <- region_lines
-  }
+  # few regions (<= compare_regions_facets_max): one small map per region
+  # with the strata of its hexagons, the other hexagons grey; many regions:
+  # one map with the region boundaries
+  n_all <- nrow(regions)
+  facets <- n_all <= (definitions$compare_regions_facets_max %||% 12)
   hexagons <- strata_hexagons(site_strata, scenarios)
   palette <- scenario_colours(site_strata, scenarios)
 
@@ -290,20 +262,43 @@ compare_strata_regions <- function(site_strata, scenarios, regions_path, definit
       mutate(stratum = as.integer(class))
     n_regions <- n_distinct(d$region)
 
-    plot_map <- hex_sf_map |>
-      inner_join(d, by = "hex") |>
-      ggplot() +
-      geom_sf(aes(fill = factor(stratum)), colour = NA) +
-      geom_sf(data = region_lines_map, colour = "grey10", linewidth = 0.3) +
-      scale_fill_manual(values = colours, name = "Stratum") +
-      coord_sf(datum = NA) +
-      labs(title = if (explode > 0) {
-        str_glue("Strata (colours) in the {ref$name} (outlines), the regions pulled apart")
-      } else {
-        str_glue("Strata (colours) and {ref$name} (lines)")
-      }) +
-      theme_maps() +
-      theme(legend.position = "bottom")
+    if (facets) {
+      # per region: its share of the arable land and its largest stratum
+      region_stats <- d |>
+        summarise(base = sum(base), .by = c(region, stratum)) |>
+        mutate(region_share = sum(base), .by = region) |>
+        mutate(region_share = region_share / sum(base)) |>
+        slice_max(base, n = 1, by = region, with_ties = FALSE) |>
+        transmute(region, label = str_c(
+          str_trunc(region, 25), " (", scales::label_percent(accuracy = 1)(region_share),
+          "): largest ", stratum, " (",
+          scales::label_percent(accuracy = 1)(base / (region_share * sum(d$base))), ")"
+        ))
+      labels <- set_names(region_stats$label, region_stats$region)
+      map_hex <- hex_sf |> inner_join(d, by = "hex")
+      plot_map <- ggplot() +
+        geom_sf(data = map_hex |> select(-region), fill = "grey88", colour = NA) +
+        geom_sf(aes(fill = factor(stratum)), data = map_hex, colour = NA) +
+        geom_sf(data = regions, fill = NA, colour = "grey10", linewidth = 0.25) +
+        facet_wrap(~region, labeller = as_labeller(labels),
+                   ncol = if (n_regions <= 8) ceiling(n_regions / 2) else 4) +
+        scale_fill_manual(values = colours, name = "Stratum") +
+        coord_sf(datum = NA) +
+        labs(title = str_glue("Strata (colours) in each of the {ref$name} (outlined)")) +
+        theme_maps() +
+        theme(legend.position = "bottom", strip.text = element_text(size = rel(0.75)))
+    } else {
+      plot_map <- hex_sf |>
+        inner_join(d, by = "hex") |>
+        ggplot() +
+        geom_sf(aes(fill = factor(stratum)), colour = NA) +
+        geom_sf(data = region_lines, colour = "grey10", linewidth = 0.3) +
+        scale_fill_manual(values = colours, name = "Stratum") +
+        coord_sf(datum = NA) +
+        labs(title = str_glue("Strata (colours) and {ref$name} (lines)")) +
+        theme_maps() +
+        theme(legend.position = "bottom")
+    }
     plot_match <- match |>
       mutate(label = str_c(stratum, " \u2192 ", str_trunc(match, 30))) |>
       ggplot(aes(jaccard, fct_rev(factor(label, levels = label[order(stratum)])))) +
@@ -311,12 +306,12 @@ compare_strata_regions <- function(site_strata, scenarios, regions_path, definit
       geom_text(aes(label = scales::label_percent(accuracy = 1)(share)), hjust = -0.1, size = 3) +
       scale_fill_manual(values = colours) +
       scale_x_continuous(limits = c(0, 1), expand = expansion(c(0, 0.05))) +
-      labs(x = "Jaccard index with the best-matching region (label: share of the stratum in it)",
-           y = NULL, title = str_glue("Best-matching region per stratum ({ref$name})")) +
+      labs(x = "Jaccard index with the best-matching region\n(label: share of the stratum in it)",
+           y = NULL, title = "Best-matching region per stratum") +
       theme_charts()
 
     plot <- (plot_map | plot_match) +
-      plot_layout(widths = c(1.2, 1)) +
+      plot_layout(widths = if (facets) c(2.2, 1) else c(1.2, 1)) +
       plot_annotation(
         title = str_glue("Strata ({name}) and the {ref$name}"),
         subtitle = str_glue(
@@ -326,10 +321,9 @@ compare_strata_regions <- function(site_strata, scenarios, regions_path, definit
           "Cramer's V {round(v, 2)}. Jaccard index: overlap / union of the arable area of a ",
           "stratum and a region (1 = same shape). Where the regions are more numerous, a ",
           "stratum typically combines several regions.",
-          if (explode > 0) str_c(
-            " Map: each part of a region moved away from the centre of Germany, with the ",
-            "hexagons whose centre lies in it; a stratum split by the gaps crosses a region ",
-            "boundary."
+          if (facets) str_c(
+            " Map: one panel per region (its share of the arable land, its largest stratum ",
+            "and that stratum's share of the region); grey: the hexagons of the other regions."
           ) else ""
         ),
         caption = ref$caption,

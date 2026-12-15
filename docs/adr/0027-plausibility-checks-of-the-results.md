@@ -23,7 +23,7 @@ the log of `tar_make()`. The limits are in `definitions.yml` (`checks`):
 | Check | Warn when | Why |
 |---|---|---|
 | sample: crop share vs the maps | > 1 pp in a year | the sample does not represent the crops (ADR 17) |
-| model: R² of the GAM in hexagons of `site_strata_hex_km2` | < 0.3 | the crop hardly shapes the strata (ADR 24); the R² of single points is low by nature, as the crop of a field also depends on the rotation |
+| model: R² of the GAM in hexagons of `site_strata_hex_km2` | < 0.3 | the site properties explain little of where the crop grows, but its importances still weight the strata by its area (ADR 28), so its curves and weights are read with care; the R² of single points is low by nature, as the crop of a field also depends on the rotation |
 | model: R² forest minus GAM | > 0.1 | the GAM misses structure (interactions) |
 | model: dispersion | > 10 | the bands of the curves are wide |
 | model: share of the location smooth | > 0.4 | the location explains much beyond the properties (ADR 22) |
@@ -31,7 +31,7 @@ the log of `tar_make()`. The limits are in `definitions.yml` (`checks`):
 | strata: hexagons of the smallest stratum | < 20 | too small to choose a site from |
 | strata: lowest Jaccard index | < 0.6 | Hennig (2007): doubtful below 0.6, dissolved below 0.5 |
 | strata: arable land with hexagon stability < 0.5 | > 25 % | much of the area at transitions |
-| strata: k at the edge of `site_strata_k_range` | edge | the silhouette may favour a k outside the range |
+| strata: k not at a peak of the silhouette | no peak | no peak up to `site_strata_k_max` (the highest silhouette taken, ADR 28) or k fixed by the scenario |
 | strata: sum of the crop shares | > 1 | inconsistent shares |
 | pesticides: kg/ha of a crop and group | < 0 or > 20 | unit or area of the PAPA amounts |
 | pesticides: kg/ha of a crop, and load of a stratum | > 30 | as above |

@@ -4,7 +4,7 @@
 # - plots/08_site_models/site_models_diagnostics.png:
 #   1. R^2 of the spatial cross-validation per crop, overall and per fold
 #      (the spread shows how much it depends on the region held out), and of
-#      the predictions aggregated to hexagons of site_residual_hex_km2 (the
+#      the predictions aggregated to hexagons of site_strata_hex_km2 (the
 #      scale of the strata), GAM
 #      and random forest (a much higher forest R^2 points to interactions
 #      the additive GAM misses), and the deviance explained by the GAM
@@ -85,12 +85,12 @@ plot_model_diagnostics <- function(model_files, model_data, variables, definitio
     pivot_longer(c(r2_gam, r2_forest), names_to = "model", values_to = "r2") |>
     mutate(model = factor(model, levels = c("r2_gam", "r2_forest"), labels = names(model_colours)))
 
-  # out-of-block predictions aggregated to hexagons of site_residual_hex_km2:
+  # out-of-block predictions aggregated to hexagons of site_strata_hex_km2:
   # the R^2 at the scale of the strata (the shares of a region, not of a
   # single field, which also depends on the farmer's rotation), and the
   # residual maps
   data <- arrow::read_parquet(model_data[1], col_select = c("point", "x", "y"))
-  points <- data |> mutate(hex = point_hexagons(data, states, definitions$site_residual_hex_km2))
+  points <- data |> mutate(hex = point_hexagons(data, states, definitions$site_strata_hex_km2))
   hex_res <- cv |>
     left_join(points |> select(point, hex), by = "point") |>
     filter(!is.na(hex)) |>
@@ -100,7 +100,7 @@ plot_model_diagnostics <- function(model_files, model_data, variables, definitio
     mutate(residual = (observed - predicted) / w)
   hex_r2 <- hexagon_r2(cv, points, min_points)
   levels_r2 <- c("Sample points, all folds", "Sample points, each fold",
-                 str_glue("Hexagons of {definitions$site_residual_hex_km2} km\u00B2"))
+                 str_glue("Hexagons of {definitions$site_strata_hex_km2} km\u00B2"))
 
   # 1. R^2 overall and per fold, and of the hexagons
   r2_points <- bind_rows(
@@ -223,7 +223,7 @@ plot_model_diagnostics <- function(model_files, model_data, variables, definitio
         "{definitions$site_model_block_km} km blocks (each block predicted by models fitted ",
         "without it). R\u00B2 of the sample points (a single field's share of years, which also ",
         "follows the farm's rotation) and of the hexagons of ",
-        "{definitions$site_residual_hex_km2} km\u00B2 (the crop share of a region, the scale of ",
+        "{definitions$site_strata_hex_km2} km\u00B2 (the crop share of a region, the scale of ",
         "the strata). A forest R\u00B2 well above the GAM's points to interactions the additive ",
         "GAM misses; a wide spread of the folds to regions the models transfer poorly to. ",
         "Concurvity (mgcv, \"estimate\") > 0.8: the curve of the property is not well ",
@@ -246,7 +246,7 @@ plot_model_diagnostics <- function(model_files, model_data, variables, definitio
   hex_points <- map(scales_km2, \(a) data |> mutate(hex = point_hexagons(data, states, a)))
   # the minimum number of points in proportion to the area (else only the
   # densest arable regions keep their small hexagons)
-  scale_min <- pmax(5, round(min_points * scales_km2 / definitions$site_residual_hex_km2))
+  scale_min <- pmax(5, round(min_points * scales_km2 / definitions$site_strata_hex_km2))
   scale_levels <- c("Points", str_glue("{scales_km2} km\u00B2"))
   r2_scales <- bind_rows(
     performance |> select(value, r2_gam, r2_forest) |> mutate(scale = scale_levels[1]),
@@ -282,7 +282,7 @@ plot_model_diagnostics <- function(model_files, model_data, variables, definitio
     theme_charts() +
     theme(legend.position = "right", plot.title = element_text(size = rel(0.9)))
 
-  # calibration of the hexagons of site_residual_hex_km2: the hexagon shares
+  # calibration of the hexagons of site_strata_hex_km2: the hexagon shares
   # in ten bins of equal arable weight
   hex_calibration <- cv |>
     left_join(points |> select(point, hex), by = "point") |>
@@ -308,7 +308,7 @@ plot_model_diagnostics <- function(model_files, model_data, variables, definitio
     scale_y_continuous(labels = scales::label_percent(accuracy = 1)) +
     facet_wrap(~class, scales = "free", ncol = 5) +
     labs(x = "Predicted share of the hexagon (out-of-block)", y = "Observed share",
-         title = str_glue("Calibration of the hexagons of {definitions$site_residual_hex_km2} ",
+         title = str_glue("Calibration of the hexagons of {definitions$site_strata_hex_km2} ",
                           "km\u00B2 (ten bins of equal arable weight)")) +
     theme_charts() +
     theme(legend.position = "top", plot.title = element_text(size = rel(0.9)),
@@ -341,7 +341,7 @@ plot_model_diagnostics <- function(model_files, model_data, variables, definitio
   hex_res <- hex_res |>
     left_join(national, by = "value") |>
     mutate(relative = residual / national)
-  hexagons <- site_hexagons(states, definitions$site_residual_hex_km2)
+  hexagons <- site_hexagons(states, definitions$site_strata_hex_km2)
   moran <- hex_res |>
     nest(.by = value) |>
     mutate(moran = map_dbl(data, \(d) {
@@ -378,7 +378,7 @@ plot_model_diagnostics <- function(model_files, model_data, variables, definitio
       title = "Where do the models miss? Observed against predicted crop share",
       subtitle = str_glue(
         "Out-of-block GAM predictions of the spatial cross-validation, per hexagon of ",
-        "{definitions$site_residual_hex_km2} km\u00B2 (\u2265 {min_points} sample points); the ",
+        "{definitions$site_strata_hex_km2} km\u00B2 (\u2265 {min_points} sample points); the ",
         "difference relative to the crop's national share (+100%: one national share more than ",
         "predicted). Green: more of the crop than the site properties predict, pink: less. Clusters point ",
         "to drivers outside the models (processing plants, farm structure, tradition) or to ",

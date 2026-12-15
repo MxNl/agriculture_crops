@@ -40,8 +40,8 @@ one table per pesticide group and year (2011–2019).
   clustering only with a `pesticide_weight`: the loads standardised per
   group, scaled as a block like the site and crop blocks; the site
   properties get 1 − crop weight − pesticide weight.
-- Scenario `top-crops-pesticides_all-years_k08`: site properties 50 %, crop mix 25 %,
-  pesticide load 25 % of the weight; compared with `top-crops_all-years_k08`.
+- Scenario `pesticides`: site properties 50 %, crop mix 25 %,
+  pesticide load 25 % of the weight; compared with `top-crops`.
 - The data stay on the share: `papa_root` is set in
   `definitions.local.yml`, the scenarios run only with `papa_strata: true`
   (else they are dropped, with their comparisons), and only the intensity
