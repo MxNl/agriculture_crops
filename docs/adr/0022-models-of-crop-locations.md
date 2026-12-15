@@ -72,7 +72,9 @@ follow.
   the artefacts of the first version disappeared (winter rye: aquifer and
   rock 40 % each; sugar beet: share falling with degree days), at the same
   cross-validated R².
-- Diagnostics (`plots/08_site_models/site_models_diagnostics.png`,
+- Diagnostics (`plots/08_site_models/`, one plot each so they stay
+  readable in the report: `site_models_r2.png`, `site_models_calibration.png`,
+  `site_models_concurvity.png`, `site_models_confounding.png`,
   `site_models_residuals.png`): the R² of each fold beside the overall R²
   (how much it depends on the region held out), and the R² of the
   out-of-block predictions summed to hexagons of `site_strata_hex_km2`

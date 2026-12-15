@@ -1,24 +1,26 @@
 # Diagnostics of the models of the crop locations (R/site_models.R; target
 # plots_model_diagnostics)
 #
-# - plots/08_site_models/site_models_diagnostics.png:
-#   1. R^2 of the spatial cross-validation per crop, overall and per fold
-#      (the spread shows how much it depends on the region held out), and of
-#      the predictions aggregated to hexagons of site_strata_hex_km2 (the
-#      scale of the strata), GAM
-#      and random forest (a much higher forest R^2 points to interactions
-#      the additive GAM misses), and the deviance explained by the GAM
-#   2. calibration: the out-of-block predictions in ten bins of equal
-#      arable weight against the observed share; on the diagonal = neither
-#      over- nor underestimated
-#   3. concurvity of the GAM terms (mgcv "estimate", mean over the crops):
-#      how far a property's curve can be reproduced by the other properties;
-#      > 0.8: its curve is not well identified and must be read with care
-#   4. spatial confounding: per crop and property the mean |SHAP| of the GAM
-#      with a smooth of the coordinates against without; well below 1: the
-#      property partly stands for the region, well above 1: it splits its
-#      effect with the location arbitrarily (e.g. radiation, a north-south
-#      gradient)
+# One plot per diagnostic (readable in the report):
+# - plots/08_site_models/site_models_r2.png: R^2 of the spatial
+#   cross-validation per crop, overall and per fold (the spread shows how
+#   much it depends on the region held out), and of the predictions
+#   aggregated to hexagons of site_strata_hex_km2 (the scale of the strata),
+#   GAM and random forest (a much higher forest R^2 points to interactions
+#   the additive GAM misses), the deviance explained and the dispersion of
+#   the GAM
+# - plots/08_site_models/site_models_calibration.png: the out-of-block
+#   predictions in ten bins of equal arable weight against the observed
+#   share; on the diagonal = neither over- nor underestimated
+# - plots/08_site_models/site_models_concurvity.png: concurvity of the GAM
+#   terms (mgcv "estimate", mean over the crops): how far a property's curve
+#   can be reproduced by the other properties; > 0.8: its curve is not well
+#   identified and must be read with care
+# - plots/08_site_models/site_models_confounding.png: spatial confounding:
+#   per crop and property the mean |SHAP| of the GAM with a smooth of the
+#   coordinates against without; well below 1: the property partly stands
+#   for the region, well above 1: it splits its effect with the location
+#   arbitrarily (e.g. radiation, a north-south gradient)
 # - plots/08_site_models/site_models_r2_scales.png: R^2 of the sample points
 #   and of hexagons of site_model_r2_hex_km2, overall and per fold: how far
 #   the noise of single fields (the rotation of the farm) hides the fit at
@@ -121,11 +123,27 @@ plot_model_diagnostics <- function(model_files, model_data, variables, definitio
     scale_x_continuous(limits = c(min(0, min(r2_points$r2)), 1)) +
     guides(colour = guide_legend(order = 1), shape = guide_legend(order = 2),
            size = guide_legend(order = 2), alpha = guide_legend(order = 2)) +
-    labs(x = "R\u00B2 on the held-out blocks", y = NULL,
-         title = "How well the models predict the crops") +
+    labs(
+      x = "R\u00B2 on the held-out blocks", y = NULL,
+      title = "How well do the models predict the crops?",
+      subtitle = str_glue(
+        "{scales::label_comma()(definitions$site_model_n)} random arable sample points; spatial ",
+        "cross-validation with {definitions$site_model_folds} folds of ",
+        "{definitions$site_model_block_km} km blocks (each block predicted by models fitted ",
+        "without it). R\u00B2 of the sample points (a single field's share of years, which also ",
+        "follows the farm's rotation) and of the hexagons of ",
+        "{definitions$site_strata_hex_km2} km\u00B2 (the crop share of a region, the scale of ",
+        "the strata). A forest R\u00B2 well above the GAM's points to interactions the additive ",
+        "GAM misses; a wide spread of the folds to regions the models transfer poorly to. ",
+        "Dispersion: the variance against a binomial one (years at a point are not ",
+        "independent; quasibinomial GAM)."
+      ),
+      caption = caption_models
+    ) +
     theme_charts() +
-    theme(axis.text.y.left = element_crops, legend.position = "top", legend.box = "vertical",
-          plot.title = element_text(size = rel(0.9)))
+    theme(axis.text.y.left = element_crops, legend.position = "top", legend.box = "vertical")
+  save_plot("plots/08_site_models/site_models_r2.png", plot_r2, width = 13,
+            height = 5 + 0.6 * nrow(crops), dpi = 300, bg = "white")
 
   # 2. calibration: ten bins of the predictions with equal arable weight
   calibration <- cv |>
@@ -142,14 +160,24 @@ plot_model_diagnostics <- function(model_files, model_data, variables, definitio
     geom_abline(colour = "grey60", linetype = "dashed") +
     geom_line() +
     geom_point(size = 1.2) +
-    scale_colour_manual(values = model_colours, guide = "none") +
+    scale_colour_manual(values = model_colours, name = NULL) +
     scale_x_continuous(labels = scales::label_percent(accuracy = 1)) +
     scale_y_continuous(labels = scales::label_percent(accuracy = 1)) +
-    facet_wrap(~class, scales = "free", ncol = 5) +
-    labs(x = "Predicted share of the arable years (out-of-block)", y = "Observed share",
-         title = "Calibration: predicted against observed (ten bins of equal arable weight)") +
+    facet_wrap(~class, scales = "free", ncol = 4) +
+    labs(
+      x = "Predicted share of the arable years (out-of-block)", y = "Observed share",
+      title = "Do the models over- or underestimate the crops?",
+      subtitle = str_c(
+        "The out-of-block predictions of the spatial cross-validation in ten bins of equal ",
+        "arable weight against the observed share of the bin; on the dashed diagonal neither ",
+        "over- nor underestimated."
+      ),
+      caption = caption_models
+    ) +
     theme_charts() +
-    theme(plot.title = element_text(size = rel(0.9)), axis.text = element_text(size = rel(0.7)))
+    theme(legend.position = "top", axis.text = element_text(size = rel(0.8)))
+  save_plot("plots/08_site_models/site_models_calibration.png", plot_calibration, width = 14,
+            height = 3 + 3 * ceiling(nrow(crops) / 4), dpi = 300, bg = "white")
 
   # 3. concurvity of the GAM terms: nearly the same for every crop (it
   # depends on the properties, hardly on the fitted curves), so the mean
@@ -168,10 +196,21 @@ plot_model_diagnostics <- function(model_files, model_data, variables, definitio
                   orientation = "y") +
     scale_fill_manual(values = site_group_colours, name = NULL, drop = TRUE) +
     scale_x_continuous(limits = c(0, 1), expand = expansion(0)) +
-    labs(x = "Concurvity (mean over the crops; grey: > 0.8)", y = NULL,
-         title = "Concurvity: how far the other properties reproduce a property's curve") +
+    labs(
+      x = "Concurvity (mean over the crops, bar: range; grey: > 0.8)", y = NULL,
+      title = "Can the curve of each property be told apart from the others?",
+      subtitle = str_c(
+        "Concurvity of the GAM terms (mgcv, \"estimate\"; the nonlinear analogue of ",
+        "collinearity): how far the other properties reproduce a property's curve, mean over ",
+        "the crops. Above 0.8 the curve is not well separated from the others and must be read ",
+        "with care."
+      ),
+      caption = caption_models
+    ) +
     theme_charts() +
-    theme(legend.position = "top", plot.title = element_text(size = rel(0.9)))
+    theme(legend.position = "top")
+  save_plot("plots/08_site_models/site_models_concurvity.png", plot_concurvity, width = 11,
+            height = 4 + 0.32 * nrow(conc), dpi = 300, bg = "white")
 
   # 4. spatial confounding: the ratio of the mean |SHAP| with a smooth of the
   # coordinates to that without, per crop and property (log scale)
@@ -202,43 +241,25 @@ plot_model_diagnostics <- function(model_files, model_data, variables, definitio
       name = "|SHAP| with / without location"
     ) +
     scale_x_discrete(position = "top") +
-    labs(x = NULL, y = NULL,
-         title = "Spatial confounding: effect with a smooth of the location against without",
-         subtitle = "Below the crop: the location's share of the effects") +
+    labs(
+      x = NULL, y = NULL,
+      title = "Does a property stand for the region? Spatial confounding",
+      subtitle = str_c(
+        "The GAM refitted with a smooth of the coordinates; per crop and property the ratio of ",
+        "its mean |SHAP| with the smooth to that without. Near 1: the property acts within the ",
+        "regions; well below 1: it partly stands for the region (farm structure, processing ",
+        "plants); well above 1: it shares a gradient with the location and the two split their ",
+        "effect arbitrarily. Below the crop: the location's share of the effects."
+      ),
+      caption = caption_models
+    ) +
     theme_charts() +
     theme(legend.position = "bottom", legend.key.width = unit(1.5, "cm"),
           legend.title.position = "top", panel.grid = element_blank(),
-          axis.text.x.top = element_text(size = rel(0.7), lineheight = 0.9),
-          plot.title = element_text(size = rel(0.9)), plot.subtitle = element_text(size = rel(0.75)))
+          axis.text.x.top = element_text(size = rel(0.85), lineheight = 0.9))
+  save_plot("plots/08_site_models/site_models_confounding.png", plot_location, width = 15,
+            height = 5 + 0.36 * n_distinct(location$short), dpi = 300, bg = "white")
 
-  plot_diagnostics <- ((plot_r2 | plot_concurvity | plot_location) +
-                         plot_layout(widths = c(1, 0.9, 1.3))) /
-    plot_calibration +
-    plot_layout(heights = c(1.3, 1)) +
-    plot_annotation(
-      title = "Diagnostics of the models of the crop locations",
-      subtitle = str_glue(
-        "{scales::label_comma()(definitions$site_model_n)} random arable sample points; spatial ",
-        "cross-validation with {definitions$site_model_folds} folds of ",
-        "{definitions$site_model_block_km} km blocks (each block predicted by models fitted ",
-        "without it). R\u00B2 of the sample points (a single field's share of years, which also ",
-        "follows the farm's rotation) and of the hexagons of ",
-        "{definitions$site_strata_hex_km2} km\u00B2 (the crop share of a region, the scale of ",
-        "the strata). A forest R\u00B2 well above the GAM's points to interactions the additive ",
-        "GAM misses; a wide spread of the folds to regions the models transfer poorly to. ",
-        "Concurvity (mgcv, \"estimate\") > 0.8: the curve of the property is not well ",
-        "separated from the others. Dispersion: the variance against a binomial one (years at a ",
-        "point are not independent; quasibinomial GAM). Spatial confounding: the GAM refitted ",
-        "with a smooth of the coordinates (location: its share of the effects); a ratio near 1: ",
-        "the property acts within the regions, well below 1: it partly stands for the region ",
-        "(farm structure, processing plants), well above 1: it shares a gradient with the ",
-        "location and the two split their effect arbitrarily."
-      ),
-      caption = caption_models,
-      theme = theme_charts()
-    )
-  save_plot("plots/08_site_models/site_models_diagnostics.png", plot_diagnostics, width = 26,
-            height = 17, dpi = 300, bg = "white")
 
   # 5. R^2 against the scale: the sample points and hexagons of
   # site_model_r2_hex_km2, overall and per fold
