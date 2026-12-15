@@ -30,9 +30,9 @@
 #
 # - results/strata/strata_scorecard.csv: scenario (or regionalisation), k,
 #   measure, value, geographic and random (the baselines at the same k)
-# - plots/09_strata/strata-scorecard.png: the rows sorted by the sum of
-#   site properties, crop mix and connectedness (the yardsticks every row
-#   has)
+# - plots/09_strata/strata-scorecard.png: the rows sorted by the gain over
+#   the geographic baseline, summed over site properties, crop mix and
+#   connectedness (the yardsticks every row has)
 
 # the share of the variance of each column of v between the groups g,
 # weighted by w
@@ -176,16 +176,19 @@ strata_scorecard <- function(site_table, model_data, site_strata, scenarios, def
   )
   region_names <- c(map_chr(names(regions), \(kind) reference_regions(kind)$name),
                     if (length(site_region_rows) > 0) "site regions")
-  # rows sorted by the sum of the yardsticks every row has (site
-  # properties, crop mix, connectedness; the pesticide load is missing
-  # without the PAPA data and the target of one scenario, the stability is
-  # missing for the regionalisations), the best at the top
+  # rows sorted by the gain over the geographic baseline with the same k,
+  # summed over the yardsticks every row has (site properties, crop mix,
+  # connectedness; the pesticide load is missing without the PAPA data and
+  # the target of one scenario, the stability is missing for the
+  # regionalisations and has no baseline): the gain, not the value, as more
+  # strata capture more by themselves; the best at the top
   ranking <- scores |>
     filter(measure %in% c("site", "crops", "connectedness")) |>
-    summarise(sum = sum(value), .by = c(scenario, k)) |>
-    arrange(desc(sum)) |>
-    mutate(label = str_c(scenario, " (k = ", k, ", sum ",
-                         scales::label_number(accuracy = 0.01)(sum), ")"))
+    summarise(gain = sum(value - geographic), .by = c(scenario, k)) |>
+    arrange(desc(gain)) |>
+    mutate(label = str_c(scenario, " (k = ", k, ", gain ",
+                         scales::label_number(accuracy = 0.01, style_positive = "plus",
+                                              style_negative = "minus")(gain), ")"))
   plot_data <- scores |>
     left_join(ranking |> select(scenario, k, label), by = c("scenario", "k")) |>
     mutate(
@@ -232,8 +235,9 @@ strata_scorecard <- function(site_table, model_data, site_strata, scenarios, def
         "as sites chosen at random (0.4: 1.7). Stability: mean Jaccard index of the strata in ",
         definitions$site_strata_bootstrap, " bootstrap reclusterings (> 0.75 stable, < 0.5 ",
         "dissolved). Connectedness: the share of neighbouring hexagons in the same stratum. ",
-        "Sorted by the sum of site properties, crop mix and connectedness (the yardsticks ",
-        "every row has). Highlighted: the best scenario per yardstick",
+        "Sorted by the gain over the geographic mark, summed over site properties, crop mix ",
+        "and connectedness (the yardsticks every row has; the gain, as more strata capture ",
+        "more by themselves). Highlighted: the best scenario per yardstick",
         if (length(region_names) > 0) {
           str_c("; dark grey: regionalisations (",
                 str_flatten_comma(c(

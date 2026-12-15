@@ -40,10 +40,12 @@ selection about 1 / (1 − c) times as efficient as sites chosen at random.
     in the region of most of its arable land) as further rows, with the
     baselines at their number of regions.
   The scorecard marks the baselines on each bar and sorts the rows by the
-  sum of site properties, crop mix and connectedness (the yardsticks every
-  row has: the pesticide load needs the PAPA data and is the target of one
-  scenario, the regionalisations have no bootstrap stability); the csv
-  has the columns `geographic` and `random`.
+  gain over the geographic baseline (value minus baseline), summed over
+  site properties, crop mix and connectedness (the yardsticks every row
+  has: the pesticide load needs the PAPA data and is the target of one
+  scenario, the regionalisations have no bootstrap stability); the gain
+  rather than the value, as more strata capture more by themselves. The
+  csv has the columns `geographic` and `random`.
 - **Consensus core** of the base scenario of the sensitivity analysis
   (`site_strata_sensitivity$base`, set to the chosen scenario): the
   hexagons stable in the bootstrap (hexagon stability ≥ 0.75) that keep
