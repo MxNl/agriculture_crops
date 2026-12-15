@@ -21,9 +21,11 @@
 # (k-means on the coordinates of the hexagon centres: compact regions that
 # know nothing of the data) and random partitions (mean of
 # site_strata_scorecard_random draws: what any k strata capture by chance). The existing
-# regionalisations (soil-climate and CEPI regions, where compared) are
-# scored as further rows, with the same baselines at their number of
-# regions. A share c captured means a stratified site selection about
+# regionalisations (soil-climate and CEPI regions, where compared) and the
+# site regions of this project (k-means of the arable points on their site
+# properties, R/site_overview.R; each hexagon in the region of most of its
+# arable land) are scored as further rows, with the same baselines at their
+# number of regions. A share c captured means a stratified site selection about
 # 1 / (1 - c) times as efficient as sites chosen at random.
 #
 # - results/strata/strata_scorecard.csv: scenario (or regionalisation), k,
@@ -51,7 +53,8 @@ strata_connectedness <- function(hex, stratum, hex_sf) {
 }
 
 strata_scorecard <- function(site_table, model_data, site_strata, scenarios, definitions,
-                             legend_file, states, region_files = NULL) {
+                             legend_file, states, region_files = NULL,
+                             site_regions = character(0)) {
   use_context(definitions, legend_file, states)
   start_plot_log()
   scenarios <- scenarios_k(scenarios, site_strata)
@@ -104,8 +107,7 @@ strata_scorecard <- function(site_table, model_data, site_strata, scenarios, def
     connectedness = strata_connectedness(h$hex, stratum, hex_sf)
   )
   # a partition with its baselines at the same k
-  score <- \(name, h, stratum, stability = NA_real_) {
-    k <- n_distinct(stratum)
+  score <- \(name, h, stratum, stability = NA_real_, k = n_distinct(stratum)) {
     set.seed(definitions$site_sample_seed)
     geographic <- kmeans(centres[as.character(h$hex), ], k, nstart = 20, iter.max = 100)$cluster
     random <- map(seq_len(definitions$site_strata_scorecard_random %||% 20),
@@ -137,7 +139,25 @@ strata_scorecard <- function(site_table, model_data, site_strata, scenarios, def
     h <- h_all |> inner_join(hex_region, by = "hex") |> filter(!is.na(region))
     score(reference_regions(kind)$name, h, match(h$region, unique(h$region)))
   })
-  scores <- c(scores, regions) |>
+  # the site regions (one row per k of site_regions_k): each hexagon in the
+  # region of most of its arable land
+  site_region_rows <- map(site_regions[str_detect(site_regions, "site_regions_k[0-9]+[.]parquet$")],
+                          \(path) {
+    points <- arrow::read_parquet(path)
+    hex_region <- tibble(hex = hex, base = base,
+                         region = points$region[match(table$point[arable], points$point)]) |>
+      filter(!is.na(hex), !is.na(region)) |>
+      summarise(base = sum(base), .by = c(hex, region)) |>
+      slice_max(base, n = 1, by = hex, with_ties = FALSE)
+    h <- h_all |> inner_join(hex_region |> select(hex, region), by = "hex")
+    # k of the file (a small region may win no hexagon of its own)
+    k <- as.integer(str_extract(path, "(?<=_k)[0-9]+(?=[.]parquet$)"))
+    if (n_distinct(h$region) < k) {
+      message("Site regions k = ", k, ": ", n_distinct(h$region), " regions with hexagons")
+    }
+    score("site regions", h, h$region, k = k)
+  })
+  scores <- c(scores, regions, site_region_rows) |>
     list_rbind() |>
     filter(!is.na(value))
 
@@ -152,7 +172,8 @@ strata_scorecard <- function(site_table, model_data, site_strata, scenarios, def
     stability = "Stability\n(bootstrap)",
     connectedness = "Connectedness\n(neighbours alike)"
   )
-  region_names <- map_chr(names(regions), \(kind) reference_regions(kind)$name)
+  region_names <- c(map_chr(names(regions), \(kind) reference_regions(kind)$name),
+                    if (length(site_region_rows) > 0) "site regions")
   plot_data <- scores |>
     mutate(
       label = str_c(scenario, " (k = ", k, ")"),
@@ -200,7 +221,15 @@ strata_scorecard <- function(site_table, model_data, site_strata, scenarios, def
         definitions$site_strata_bootstrap, " bootstrap reclusterings (> 0.75 stable, < 0.5 ",
         "dissolved). Connectedness: the share of neighbouring hexagons in the same stratum. ",
         "Highlighted: the best scenario per yardstick",
-        if (length(regions) > 0) "; dark grey: existing regionalisations" else "",
+        if (length(region_names) > 0) {
+          str_c("; dark grey: regionalisations (",
+                str_flatten_comma(c(
+                  if (length(site_region_rows) > 0) {
+                    "site regions: k-means of the arable points on their site properties"
+                  },
+                  map_chr(names(regions), \(kind) reference_regions(kind)$name)
+                )), ")")
+        } else "",
         ". Marks: the same yardstick for a partition with the same k that knows nothing of the ",
         "data; a scenario well above the geographic mark gains from the data, more strata (k) ",
         "capture more by themselves."

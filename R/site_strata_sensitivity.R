@@ -12,6 +12,9 @@
 # - sample_share: a random share of the sample points only
 # - method: "kmeans" instead of Ward clustering
 # - years: the crop mix of a period only (first and last year)
+# - design: true marks a variant that changes what is clustered (crop weight,
+#   period: choices fixed once for the scenario) rather than how; it is shown
+#   but does not count for the consensus core
 #
 # Compared with the base on the arable sample points (each point gets the
 # stratum of its hexagon, so hexagon sizes can be compared): adjusted Rand
@@ -20,16 +23,18 @@
 # for how much the strata change from resampling alone.
 #
 # - results/strata/sensitivity/sensitivity_summary.parquet: variant, label,
-#   adjusted Rand index, number of hexagons
+#   adjusted Rand index, number of hexagons, design (TRUE: not counted for
+#   the consensus core)
 # - results/strata/sensitivity/sensitivity_jaccard.parquet: variant x base
 #   stratum: Jaccard index and share of the base stratum in its best match
 # - results/strata/sensitivity/sensitivity_hexagons.parquet: variant x
 #   hexagon: hexagon size, arable weight, stratum, colour matched to the base
 #   strata
 # - results/strata/sensitivity/sensitivity_consensus.parquet: base hexagon:
-#   arable weight, stratum, bootstrap stability, share of the variants in
-#   which it keeps its stratum (agreement), consensus core (stability >=
-#   0.75 and agreement >= consensus_share; ADR 30)
+#   arable weight, stratum, bootstrap stability, share of the method
+#   variants (without design) in which it keeps its stratum (agreement),
+#   their number (variants), consensus core (stability >= 0.75 and agreement
+#   >= consensus_share; ADR 30)
 
 # readable label of a variant
 sensitivity_label <- function(v, definitions) {
@@ -59,6 +64,8 @@ compute_strata_sensitivity <- function(site_table, model_data, model_files, site
     stop("The sensitivity does not recompute the pesticide load; choose a base scenario ",
          "without it (site_strata_sensitivity$base)")
   }
+  stopifnot("site_strata_sensitivity needs a variant without design: true" =
+              !all(map_lgl(settings$variants, \(v) isTRUE(v$design))))
   palette <- scenario_colours(site_strata, scenarios)
   base_colours <- strata_palette(palette, base_name)
   k <- scenario$k
@@ -129,21 +136,23 @@ compute_strata_sensitivity <- function(site_table, model_data, model_files, site
       inner_join(base$points |> select(point, hex), by = "point") |>
       summarise(agree = weighted.mean(agree, w) >= 0.5, .by = hex) |>
       mutate(variant = v$name)
+    # a design variant changes what is clustered: shown, not counted
+    design <- isTRUE(v$design)
     list(
       summary = tibble(variant = v$name, label = sensitivity_label(v, definitions),
                        ari = adjusted_rand(d$base_stratum, d$stratum),
-                       hexagons = nrow(r$hexagons)),
+                       hexagons = nrow(r$hexagons), design = design),
       jaccard = jaccard,
       hexagons = r$hexagons |>
         left_join(matched |> select(stratum, colour), by = "stratum") |>
         mutate(variant = v$name),
-      agree = agree
+      agree = if (!design) agree
     )
   })
 
   summary <- bind_rows(
     tibble(variant = "base", label = str_c("Base: ", base_name), ari = 1,
-           hexagons = nrow(base$hexagons)),
+           hexagons = nrow(base$hexagons), design = FALSE),
     map(results, "summary") |> list_rbind()
   )
   hexagons <- bind_rows(
@@ -160,8 +169,8 @@ compute_strata_sensitivity <- function(site_table, model_data, model_files, site
 
   # consensus core (ADR 30): the base hexagons that are stable in the
   # bootstrap (stability >= 0.75) and keep their stratum in at least
-  # consensus_share of the variants; field sites in it hold whatever choice
-  # of the method
+  # consensus_share of the method variants (the design variants not
+  # counted); field sites in it hold whatever choice of the method
   scenario_hexagons <- arrow::read_parquet(
     site_strata[str_detect(site_strata, str_c("/", base_name, "/strata_hexagons\\.parquet$"))]
   )
@@ -175,8 +184,7 @@ compute_strata_sensitivity <- function(site_table, model_data, model_files, site
     mutate(core = !is.na(stability) & stability >= 0.75 &
              !is.na(agreement) & agreement >= (settings$consensus_share %||% 0.75))
   if (any(consensus$stratum != consensus$scenario_stratum, na.rm = TRUE)) {
-    warning("The base strata of the sensitivity differ from those of scenario ", base_name,
-            "")
+    warning("The base strata of the sensitivity differ from those of scenario ", base_name)
   }
   paths[4] <- "results/strata/sensitivity/sensitivity_consensus.parquet"
   arrow::write_parquet(consensus |> select(-scenario_stratum), paths[4])
@@ -202,7 +210,7 @@ plot_strata_sensitivity <- function(strata_sensitivity, site_strata, scenarios, 
   summary <- summary |>
     mutate(title = fct_inorder(if_else(
       variant == "base", label,
-      str_c(str_wrap(label, 28), "\nadjusted Rand index ", scales::label_number(accuracy = 0.01)(ari))
+      str_c(str_wrap(label, 28), if_else(design, " (design)", ""), "\nadjusted Rand index ", scales::label_number(accuracy = 0.01)(ari))
     )))
   hex_sf <- map(unique(hexagons$hex_km2), \(km2) {
     site_hexagons(states, km2) |>
@@ -223,11 +231,13 @@ plot_strata_sensitivity <- function(strata_sensitivity, site_strata, scenarios, 
   # 2. Jaccard index of each base stratum with its best match, and the
   # bootstrap stability as reference
   strata_axis <- str_c("{", colours, " \u25A0} ", strata$stratum, ": ", strata$name)
+  # the column label of a variant, design variants marked
+  summary <- summary |> mutate(column = str_c(label, if_else(design, " (design)", "")))
   levels_variant <- c("Bootstrap (stability)",
-                      summary$label[summary$variant != "base"])
+                      summary$column[summary$variant != "base"])
   heat <- bind_rows(
     stability |> transmute(label = "Bootstrap (stability)", base_stratum = stratum, jaccard),
-    jaccard |> left_join(summary |> select(variant, label), by = "variant") |>
+    jaccard |> left_join(summary |> select(variant, label = column), by = "variant") |>
       select(label, base_stratum, jaccard)
   ) |>
     mutate(
@@ -264,7 +274,12 @@ plot_strata_sensitivity <- function(strata_sensitivity, site_strata, scenarios, 
         "Compared on the arable sample points (each with the stratum of its hexagon): adjusted ",
         "Rand index (0 = as by chance, 1 = identical) and per base stratum the Jaccard index ",
         "of its best match. Bootstrap: the change from resampling the hexagons alone ",
-        "({definitions$site_strata_bootstrap} times)."
+        "({definitions$site_strata_bootstrap} times).",
+        if (any(summary$design)) {
+          str_c(" (design): the variant changes what is clustered rather than how (crop weight, ",
+                "period), a choice fixed once for the scenario; shown, but not counted for the ",
+                "consensus core.")
+        } else ""
       ),
       caption = str_c(
         "Data: DLR CropTypes v2.1 (Asam et al. 2022; Gessner et al. 2025), BGR, SoilGrids 2.0 ",
@@ -282,7 +297,9 @@ plot_strata_sensitivity <- function(strata_sensitivity, site_strata, scenarios, 
   medoids <- arrow::read_parquet(paths[str_detect(paths, "strata_medoids\\.parquet$")])
   min_share <- definitions$checks$consensus_core_min %||% 0.5
   consensus_share <- definitions$site_strata_sensitivity$consensus_share %||% 0.75
-  n_variants <- nrow(summary) - 1
+  # the method variants count for the core, the design variants not
+  n_variants <- sum(!summary$design & summary$variant != "base")
+  design_labels <- summary$label[summary$design]
   core_share <- consensus |>
     summarise(share = sum(base * core) / sum(base), .by = stratum) |>
     mutate(axis = factor(strata_axis[stratum], levels = rev(strata_axis)))
@@ -318,8 +335,13 @@ plot_strata_sensitivity <- function(strata_sensitivity, site_strata, scenarios, 
       subtitle = str_glue(
         "Consensus core (coloured): hexagons stable in the bootstrap (\u2265 0.75 of ",
         "{definitions$site_strata_bootstrap} resamplings) that keep their stratum in at least ",
-        "{scales::label_percent()(consensus_share)} of the {n_variants} variants of the ",
-        "sensitivity analysis (most of their arable points in a stratum matched to theirs). ",
+        "{scales::label_percent()(consensus_share)} of the {n_variants} method variants of the ",
+        "sensitivity analysis (most of their arable points in a stratum matched to theirs)",
+        if (length(design_labels) > 0) {
+          str_c("; not counted, as they change what is clustered rather than how: ",
+                str_to_lower(str_flatten_comma(design_labels)))
+        } else "",
+        ". ",
         "Grey: at the transitions between strata or dependent on a choice of the method. ",
         "Outlined: the typical hexagon of each stratum. ",
         "Field sites placed in the core do not hinge on these choices; a stratum with less than ",

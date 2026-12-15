@@ -9,12 +9,33 @@
 #   hexagon: share of the bootstrap resamples it stayed in its stratum;
 #   R/site_strata.R), the three largest crop shares, the
 #   pesticide load of the stratum (kg/ha and year; empty without PAPA),
-#   consensus_core (base scenario of the sensitivity, ADR 30; else empty)
+#   stability_class (core >= 0.75, transition 0.5-0.75, unstable < 0.5;
+#   stability_class()), colour_stability (the stratum's colour shaded by the
+#   class, as in the stability maps: for an interactive map in which all
+#   strata are grey except the one under the mouse), consensus_core (base
+#   scenario of the sensitivity, ADR 30; else empty)
 # - results/strata/strata_scenarios.csv: per scenario a button label and
 #   its settings (k, crop_weight, pesticide_weight, first_year, last_year),
 #   whether the data support its k (k_supported: a local peak of the
 #   silhouette; the peaks in silhouette_peaks) and the mean stability of its
 #   strata
+# - results/strata/strata_summary.csv: scenario x stratum: name, colour,
+#   share of the scenario's arable land, stability (Jaccard index), share
+#   of its arable land per stability class (share_core, share_transition,
+#   share_unstable), share in the consensus core (base scenario only),
+#   typical hexagon (medoid_hex), crops, pesticide load
+
+# stability classes of a hexagon (share of the bootstrap resamples in which
+# it stayed in its stratum, R/site_strata.R): core >= 0.75, transition
+# 0.5-0.75, unstable < 0.5; drawn as shades of the stratum's colour (fade:
+# share of white), the same in the stability maps and in the export
+stability_levels <- c(core = "Core (\u2265 0.75)", transition = "0.5\u20130.75",
+                      unstable = "Unstable (< 0.5)")
+stability_fade <- c(core = 0, transition = 0.5, unstable = 0.8)
+stability_class <- function(x) {
+  factor(case_when(is.na(x) ~ NA_character_, x >= 0.75 ~ "core", x >= 0.5 ~ "transition",
+                   .default = "unstable"), levels = names(stability_levels))
+}
 
 # colours mixed with another colour: share 0 = colour, 1 = other
 mix_colours <- function(colour, other, share) {
@@ -174,23 +195,62 @@ export_strata_map <- function(site_strata, scenarios, variables, definitions, le
       left_join(pesticide, by = "stratum") |>
       transmute(stratum, name, colour = str_to_upper(colours[stratum]),
                 stability = round(jaccard, 2), crops, pesticide_kg_ha)
-    arrow::read_parquet(path("hexagons")) |>
-      transmute(scenario = name, hex, stratum = as.integer(stratum),
-                medoid = hex %in% medoids$hex, hex_stability = round(stability, 2)) |>
+    hexagons <- arrow::read_parquet(path("hexagons")) |>
+      transmute(scenario = .env$name, hex, stratum = as.integer(stratum), base,
+                medoid = hex %in% medoids$hex,
+                # 3 digits; the class from the exact value, as in the stability maps
+                hex_stability = round(stability, 3),
+                stability_class = stability_class(stability)) |>
       left_join(strata, by = "stratum") |>
-      select(scenario, hex, stratum, name, colour, medoid, stability, hex_stability, crops,
-             pesticide_kg_ha) |>
-      arrange(hex)
-  }) |>
-    list_rbind()
+      # the shade of the stratum's colour for the stability class, as in the
+      # stability maps (for a map that colours one stratum at a time)
+      mutate(colour_stability = if_else(
+        is.na(stability_class), NA_character_,
+        str_to_upper(mix_colours(colour, "#FFFFFF",
+                                 coalesce(stability_fade[as.character(stability_class)], 0)))
+      ))
+    # per stratum: share of the scenario's arable land, the share of its own
+    # arable land per stability class (as above each map of the stability
+    # plot) and its typical hexagon
+    shares <- hexagons |>
+      filter(!is.na(stability_class)) |>
+      summarise(base = sum(base), .by = c(stratum, stability_class)) |>
+      complete(stratum, stability_class, fill = list(base = 0)) |>
+      mutate(share = round(base / sum(base), 3), .by = stratum) |>
+      select(-base) |>
+      pivot_wider(names_from = stability_class, values_from = share,
+                  names_prefix = "share_")
+    summary <- strata |>
+      left_join(hexagons |> summarise(arable_share = sum(base), .by = stratum) |>
+                  mutate(arable_share = round(arable_share / sum(arable_share), 3)),
+                by = "stratum") |>
+      left_join(shares, by = "stratum") |>
+      left_join(medoids |> select(stratum, medoid_hex = hex), by = "stratum") |>
+      # .env: the column name holds the name of the stratum
+      mutate(scenario = .env$name, .before = 1)
+    list(
+      hexagons = hexagons |>
+        select(scenario, hex, stratum, name, colour, medoid, stability, hex_stability,
+               stability_class, colour_stability, crops, pesticide_kg_ha) |>
+        arrange(hex),
+      summary = summary
+    )
+  })
+  summary_rows <- map(map_rows, "summary") |> list_rbind()
+  map_rows <- map(map_rows, "hexagons") |> list_rbind()
   # the consensus core of the base scenario of the sensitivity (ADR 30; NA
   # for the other scenarios)
   map_rows$consensus_core <- NA
+  summary_rows$consensus_core_share <- NA_real_
   if (length(strata_sensitivity) >= 4) {
     base_name <- arrow::read_parquet(strata_sensitivity[1])$base[1]
     core <- arrow::read_parquet(strata_sensitivity[4])
     rows <- map_rows$scenario == base_name
     map_rows$consensus_core[rows] <- core$core[match(map_rows$hex[rows], core$hex)] %in% TRUE
+    core_share <- core |> summarise(share = round(sum(base * core) / sum(base), 3), .by = stratum)
+    rows <- summary_rows$scenario == base_name
+    summary_rows$consensus_core_share[rows] <-
+      core_share$share[match(summary_rows$stratum[rows], core_share$stratum)]
   }
 
   scenarios <- scenarios_k(scenarios, site_strata)
@@ -215,9 +275,15 @@ export_strata_map <- function(site_strata, scenarios, variables, definitions, le
 
   dir.create("results/strata", showWarnings = FALSE, recursive = TRUE)
   paths <- file.path("results/strata",
-                     c("strata_hexagons.gpkg", "strata_map.csv", "strata_scenarios.csv"))
+                     c("strata_hexagons.gpkg", "strata_map.csv", "strata_scenarios.csv",
+                       "strata_summary.csv"))
   st_write(hexagons, paths[1], layer = "strata_hexagons", delete_dsn = TRUE, quiet = TRUE)
   write_csv(map_rows, paths[2], na = "")
   write_csv(scenario_rows, paths[3], na = "")
+  write_csv(summary_rows |>
+              select(scenario, stratum, name, colour, arable_share, stability, share_core,
+                     share_transition, share_unstable, consensus_core_share, medoid_hex, crops,
+                     pesticide_kg_ha),
+            paths[4], na = "")
   paths
 }

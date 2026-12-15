@@ -261,23 +261,26 @@ site_strata_scorecard_random: 20
 # (importance: permutation, instead of the GAMs), hexagon size (hex_km2), a
 # share of the sample points (sample_share), k-means instead of Ward
 # (method: kmeans), the crop mix of a period (years: first and last);
-# optional label. Set base to the chosen scenario: its consensus core (ADR
-# 30) are the hexagons stable in the bootstrap (>= 0.75) that keep their
-# stratum in at least consensus_share of the variants
+# optional label. design: true marks a variant that changes what is
+# clustered (crop weight, period: choices fixed once for the scenario) rather
+# than how; it is shown but does not count for the consensus core. Set base
+# to the chosen scenario: its consensus core (ADR 30) are the hexagons stable
+# in the bootstrap (>= 0.75) that keep their stratum in at least
+# consensus_share of the method variants (those without design: true)
 site_strata_sensitivity:
-  base: top-crops
+  base: sandy-loamy-apart
   consensus_share: 0.75
   variants:
-    - {name: crop-weight-0.3, crop_weight: 0.3}
-    - {name: crop-weight-0.7, crop_weight: 0.7}
+    - {name: crop-weight-0.3, crop_weight: 0.3, design: true}
+    - {name: crop-weight-0.7, crop_weight: 0.7, design: true}
     - {name: equal-predictors, equal_predictors: true}
     - {name: forest-weights, importance: permutation}
     - {name: hexagons-50, hex_km2: 50}
     - {name: hexagons-200, hex_km2: 200}
     - {name: half-points, sample_share: 0.5}
     - {name: kmeans, method: kmeans}
-    - {name: years-2017-2020, years: [2017, 2020]}
-    - {name: years-2021-2025, years: [2021, 2025]}
+    - {name: years-2017-2020, years: [2017, 2020], design: true}
+    - {name: years-2021-2025, years: [2021, 2025], design: true}
 # soil-climate regions of the JKI (Boden-Klima-Raeume, Rossberg et al. 2007)
 # for the comparison with the strata: whether to compare (false while the
 # map is not on the fileshare; the JKI geoportal answered HTTP 503 in

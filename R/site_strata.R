@@ -697,13 +697,12 @@ plot_site_strata <- function(site_strata, scenario, palette, variables, definiti
   # three classes as shades of its colour (core full, the others paler), the
   # hexagons of the other strata grey; one hue per map keeps the classes
   # apart, also for pale strata
-  levels_core <- c("Core (\u2265 0.75)", "0.5\u20130.75", "Unstable (< 0.5)")
-  fade <- c(0, 0.5, 0.8)
-  stability_class <- \(x) factor(case_when(x >= 0.75 ~ levels_core[1], x >= 0.5 ~ levels_core[2],
-                                           .default = levels_core[3]), levels = levels_core)
+  # (classes and shades: stability_class(), R/strata_export.R)
+  levels_core <- unname(stability_levels)
+  fade <- unname(stability_fade)
   hex_stability <- hex_sf |>
     filter(!is.na(stability)) |>
-    mutate(class = stability_class(stability),
+    mutate(class = factor(levels_core[as.integer(stability_class(stability))], levels = levels_core),
            fill = mix_colours(colours[stratum], "#FFFFFF", fade[as.integer(class)]))
   # per stratum the share of its arable land in each class, in the panel title
   shares <- hex_stability |>

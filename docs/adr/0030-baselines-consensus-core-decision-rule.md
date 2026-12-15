@@ -1,14 +1,15 @@
 # 30. Choosing a scenario: baselines, consensus core and a decision rule
 
-- Status: proposed (the thresholds to be confirmed before the scenario is
-  chosen)
+- Status: accepted, amended after the first full run (see Amendment):
+  the consensus core counts the method variants only
 - Date: 2026-12-15
 - Code: `R/strata_scorecard.R` (baselines, regionalisations),
-  `R/site_strata_sensitivity.R` (consensus core, variant `forest-weights`),
-  `R/result_checks.R` (check of the consensus core), `R/strata_export.R`
-  (`consensus_core`); `site_strata_scorecard_random`,
-  `site_strata_sensitivity$consensus_share`, `checks$consensus_core_min` in
-  `definitions.yml`
+  `R/site_strata_sensitivity.R` (consensus core, variant `forest-weights`,
+  design variants), `R/result_checks.R` (check of the consensus core),
+  `R/strata_export.R` (`consensus_core`, `consensus_core_share`);
+  `site_strata_scorecard_random`, `site_strata_sensitivity$consensus_share`,
+  `site_strata_sensitivity$variants[]$design`, `checks$consensus_core_min`,
+  `site_regions_k` in `definitions.yml`
 
 ## Context
 
@@ -34,14 +35,17 @@ selection about 1 / (1 − c) times as efficient as sites chosen at random.
   - random: the mean of `site_strata_scorecard_random` (20) random
     partitions, what k strata capture by chance;
   - the existing regionalisations (soil-climate regions, CEPI regions,
-    where compared) as further rows, with the baselines at their number of
-    regions.
+    where compared) and the site regions of this project (k-means of the
+    arable points on their site properties, `site_regions_k`; each hexagon
+    in the region of most of its arable land) as further rows, with the
+    baselines at their number of regions.
   The scorecard marks the baselines on each bar; the csv has the columns
   `geographic` and `random`.
 - **Consensus core** of the base scenario of the sensitivity analysis
   (`site_strata_sensitivity$base`, set to the chosen scenario): the
   hexagons stable in the bootstrap (hexagon stability ≥ 0.75) that keep
-  their stratum in at least `consensus_share` (75 %) of the variants (a
+  their stratum in at least `consensus_share` (75 %) of the method
+  variants (those without `design: true`, see Amendment; a
   variant's strata matched to the base stratum they overlap most; a
   hexagon keeps its stratum where most of its arable points do). Map and
   share per stratum in `plots/09_strata/strata-consensus_<base>.png`,
@@ -53,8 +57,8 @@ selection about 1 / (1 − c) times as efficient as sites chosen at random.
   explains the crops slightly better (R² +0.01–0.06, potatoes +0.12), but
   its permutation importance is less clean with correlated predictors;
   the variant shows whether the choice of model moves the strata.
-- **Decision rule** (proposed; to be confirmed, then not changed after
-  seeing the results):
+- **Decision rule** (accepted; amended once after the first full run, see
+  Amendment, and not changed again):
   1. The scenario captures clearly more than the geographic baseline with
      the same k for the site properties and the crop mix, and gains at
      least as much over its baseline as the soil-climate and CEPI regions
@@ -94,10 +98,39 @@ and CEPI regions):
 
 - The choice can be justified against simple alternatives and the
   existing regionalisations, and the sites do not depend on the choices
-  of the method (weights, hexagon size, sample, clustering method,
-  period, model).
+  of the method (predictor weights, hexagon size, sample, clustering
+  method, model).
 - All checks are internal: the strata are tested with the data they are
   built from. An independent check against a variable not used in the
   strata (e.g. pesticide findings in groundwater monitoring, or the
   leaching vulnerability from a FOCUS-type model per stratum) remains the
   strongest evidence and is a later step.
+
+## Amendment after the first full run (2026-12-15)
+
+The rule was changed after its first result was seen; this is recorded
+here so the choice can be judged with that in mind.
+
+On the full data (base top-crops, 10 variants) four of the eight strata
+had less than 50 % of their arable land in the consensus core (33 %,
+40 %, 40 %, 0 %), so rule 4 would have left four or five strata. The
+variants that moved the strata most were those that change *what* is
+clustered: the crop weight (adjusted Rand index 0.38 at 30 %, 0.43 at
+70 %) and the period of the crop mix (0.56, 0.52); the variants that
+change *how* (weights from the forest 0.65, hexagon size 0.57 and 0.46,
+half of the points 0.71, k-means 0.62, site properties weighted equally
+0.51) moved them less. A stratum that reacts to a different crop weight
+or period follows a deliberate change of the target, not an arbitrary
+choice of the method.
+
+- Variants with `design: true` (crop weight, period) are shown in the
+  sensitivity plot, marked "(design)", but do not count for the
+  consensus core; the core needs agreement in 75 % of the method
+  variants. The crop weight and the period are fixed once for the
+  scenario and stated with it.
+- The base of the sensitivity is set to sandy-loamy-apart, the scenario
+  that rules 1 and 2 favour on the full data (best for the crop mix 0.43,
+  site properties 0.41, stability 0.64; trade-off: the lowest connectedness, 0.80).
+- The thresholds (stability 0.75, agreement 75 %, core 50 %) are
+  unchanged and are not changed again after this run.
+

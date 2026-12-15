@@ -360,7 +360,8 @@ list(
   tar_target_raw(
     "strata_scorecard_plots",
     bquote(strata_scorecard(site_table, model_data, site_strata, strata_scenarios,
-                            settings_strata_scorecard, legend_file, states, .(region_files))),
+                            settings_strata_scorecard, legend_file, states, .(region_files),
+                            site_regions)),
     format = "file"
   ),
   if (compare_bkr) list(

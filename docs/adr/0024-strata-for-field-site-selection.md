@@ -150,7 +150,9 @@ data-driven regions with expert labels).
   arable sample points (each with the stratum of its hexagon, so hexagon
   sizes can be compared): adjusted Rand index and, per base stratum, the
   Jaccard index of its best match, beside the bootstrap stability as the
-  reference for the change from resampling alone.
+  reference for the change from resampling alone. Since ADR 30 the
+  crop weight and the period are marked as design variants: shown, but
+  not counted for the consensus core.
 - Comparisons (`plots/09_strata/compare-scenarios_<a>_vs_<b>.png` for
   the pairs in `site_strata_comparisons`,
   `plots/09_strata/compare-bkr_<scenario>.png` when `bkr_compare`,
@@ -236,7 +238,13 @@ data-driven regions with expert labels).
   `results/strata/strata_hexagons.gpkg` (hexagons in EPSG:4326),
   `results/strata/strata_map.csv` (scenario x hexagon: stratum, name,
   colour, typical hexagon, stability of the stratum and of the hexagon, the
-  three largest crop shares, the pesticide load, the consensus core) and
+  three largest crop shares, the pesticide load, the stability class of
+  the hexagon and its shade of the stratum's colour as in the stability
+  maps, the consensus core),
   `results/strata/strata_scenarios.csv` (button label and settings per
-  scenario, `k_supported`, the silhouette peaks, the mean stability). Names and colours come from the same functions as the plots
+  scenario, `k_supported`, the silhouette peaks, the mean stability) and
+  `results/strata/strata_summary.csv` (scenario x stratum: share of the
+  arable land, stability, share per stability class, share in the
+  consensus core, typical hexagon) for a map that colours one stratum at a
+  time by the stability of its hexagons. Names and colours come from the same functions as the plots
   (`strata_names()`, `scenario_colours()`), so map and plots agree.

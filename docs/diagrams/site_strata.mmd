@@ -52,7 +52,7 @@ flowchart TB
   subgraph cluster [" "]
     direction TB
     ward("<b>Strata · ADR 24, 28</b><br>Ward clustering; k from the data: the silhouette peak with the highest silhouette up to 12"):::step
-    apart{{"Sandy and loamy apart: hexagons with ≥ 50 % sand first split off, the strata split 3 : 5"}}:::rule
+    apart{{"Sandy and loamy apart: hexagons with ≥ 50 % sand first split off, the strata split in the proportion 3 : 5"}}:::rule
     diag("Silhouette, bootstrap stability of the strata and hexagons (50 reclusterings)"):::step
     ward --> diag
     apart --> diag
@@ -61,9 +61,9 @@ flowchart TB
   subgraph outputs [" "]
     direction TB
     o1(["Maps, k diagnostics, stability and structure per scenario"]):::out
-    o2(["Comparisons of scenarios, sensitivity with the consensus core (ADR 30), soil-climate and CEPI regions"]):::out
-    o3(["Scorecard: the five scenarios on the same yardsticks, against baselines with the same k · ADR 28, 30"]):::out
-    d10[("D10 · Strata export for the Quarto map")]:::data
+    o2(["Comparisons of scenarios, sensitivity (method and design variants) with the consensus core of the method variants (ADR 30), soil-climate and CEPI regions"]):::out
+    o3(["Scorecard: the five scenarios and the site, soil-climate and CEPI regions on the same yardsticks, against baselines with the same k · ADR 28, 30"]):::out
+    d10[("D10 · Strata export for the Quarto map (incl. stability per hexagon and stratum)")]:::data
   end
 
   papa --> kgha
