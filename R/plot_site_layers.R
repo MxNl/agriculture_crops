@@ -2,7 +2,7 @@
 # borders, to see that every layer is in place (projection, scale, nodata)
 # (targets site_layer_preview, plots_site_layers):
 #
-# - plots/site_layers_check.png
+# - plots/05_site_data/site_layers_check.png
 #
 # The layers are read downsampled (every n-th cell, overviews where a file
 # has them), so even the 30 m layers load only ~10^5 cells.

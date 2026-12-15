@@ -1,14 +1,14 @@
 # Crop change charts from the statistics of R/crop_change_stats.R:
 #
-# - plots/crop_change_<first period>_vs_<second period>.png: change of each
+# - plots/02_crop_change/crop_change_<first period>_vs_<second period>.png: change of each
 #   crop's share of farmland between two periods (500 m cells). Comparing
 #   multi-year periods averages out crop rotation
-# - plots/crop_repeat_<first>-<last>.png: on pixels that grew a crop at least
+# - plots/02_crop_change/crop_repeat_<first>-<last>.png: on pixels that grew a crop at least
 #   once, the mean number of years they grew it; separates monoculture from
 #   rotation
-# - plots/crop_change_..._hex.png, crop_repeat_..._hex.png: the same per
+# - plots/02_crop_change/crop_change_..._hex.png, crop_repeat_..._hex.png: the same per
 #   hexagon of field_hex_km2 (as the field size maps), easier to read
-# - plots/crop_rotation_<first>-<last>.png: which crop follows which in the
+# - plots/02_crop_change/crop_rotation_<first>-<last>.png: which crop follows which in the
 #   next year, national mean annual area of all consecutive year pairs
 #
 # Shows the change_top_n crops with the largest mean area over all years.

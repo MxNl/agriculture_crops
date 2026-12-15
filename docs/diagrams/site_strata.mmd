@@ -42,7 +42,7 @@ flowchart TB
     site("Site: normal scores of the predictors, weighted"):::step
     crops("Crop mix: square roots of the crop shares, standardised when every crop counts equally"):::step
     load("Pesticide load: Σ crop share × kg/ha, per group"):::step
-    blocks{{"Blocks scaled to equal variance, weighted: crop mix 0.5, pesticide load per scenario"}}:::rule
+    blocks{{"Blocks scaled to equal variance, weighted: crop mix 0.5 by default, crop mix and pesticide load per scenario"}}:::rule
     weights --> site
     hex --> site --> blocks
     hex --> crops --> blocks
@@ -61,8 +61,8 @@ flowchart TB
   subgraph outputs [" "]
     direction TB
     o1(["Maps, k diagnostics, stability and structure per scenario"]):::out
-    o2(["Comparisons of scenarios, sensitivity, soil-climate and CEPI regions"]):::out
-    o3(["Scorecard: the five scenarios on the same yardsticks · ADR 28"]):::out
+    o2(["Comparisons of scenarios, sensitivity with the consensus core (ADR 30), soil-climate and CEPI regions"]):::out
+    o3(["Scorecard: the five scenarios on the same yardsticks, against baselines with the same k · ADR 28, 30"]):::out
     d10[("D10 · Strata export for the Quarto map")]:::data
   end
 

@@ -16,10 +16,18 @@
 #   (a field site stands for a contiguous region rather than scattered
 #   patches)
 #
-# More strata capture more of the variance by themselves, so the k of each
-# scenario is given with it.
+# More strata capture more of the variance by themselves, so every scenario
+# is set against baselines with the same k (ADR 30): a geographic partition
+# (k-means on the coordinates of the hexagon centres: compact regions that
+# know nothing of the data) and random partitions (mean of
+# site_strata_scorecard_random draws: what any k strata capture by chance). The existing
+# regionalisations (soil-climate and CEPI regions, where compared) are
+# scored as further rows, with the same baselines at their number of
+# regions. A share c captured means a stratified site selection about
+# 1 / (1 - c) times as efficient as sites chosen at random.
 #
-# - results/strata/strata_scorecard.csv: scenario, k, measure, value
+# - results/strata/strata_scorecard.csv: scenario (or regionalisation), k,
+#   measure, value, geographic and random (the baselines at the same k)
 # - plots/09_strata/strata-scorecard.png
 
 # the share of the variance of each column of v between the groups g,
@@ -43,7 +51,7 @@ strata_connectedness <- function(hex, stratum, hex_sf) {
 }
 
 strata_scorecard <- function(site_table, model_data, site_strata, scenarios, definitions,
-                             legend_file, states) {
+                             legend_file, states, region_files = NULL) {
   use_context(definitions, legend_file, states)
   start_plot_log()
   scenarios <- scenarios_k(scenarios, site_strata)
@@ -81,6 +89,36 @@ strata_scorecard <- function(site_table, model_data, site_strata, scenarios, def
   }
   hex_sf <- site_hexagons(states, definitions$site_strata_hex_km2)
 
+  centres <- st_coordinates(st_centroid(st_geometry(hex_sf)))
+  rownames(centres) <- hex_sf$hex
+
+  # the yardsticks of one partition of the hexagons h (columns hex,
+  # stratum, base and the yardsticks)
+  measure <- \(h, stratum) c(
+    site = mean(between_share(h[predictors], stratum, h$base)),
+    crops = mean(between_share(h[str_c("crop_", crops)], stratum, h$base)),
+    # mean() drops the name, which c() would otherwise prefix to it
+    pesticides = if ("pesticide_load" %in% names(h)) {
+      mean(between_share(h["pesticide_load"], stratum, h$base))
+    } else NA_real_,
+    connectedness = strata_connectedness(h$hex, stratum, hex_sf)
+  )
+  # a partition with its baselines at the same k
+  score <- \(name, h, stratum, stability = NA_real_) {
+    k <- n_distinct(stratum)
+    set.seed(definitions$site_sample_seed)
+    geographic <- kmeans(centres[as.character(h$hex), ], k, nstart = 20, iter.max = 100)$cluster
+    random <- map(seq_len(definitions$site_strata_scorecard_random %||% 20),
+                  \(i) measure(h, sample(rep_len(seq_len(k), nrow(h))))) |>
+      do.call(what = rbind) |>
+      colMeans()
+    tibble(scenario = name, k = k,
+           measure = c(names(measure(h, stratum)), "stability"),
+           value = c(measure(h, stratum), stability),
+           geographic = c(measure(h, geographic), NA_real_),
+           random = c(random, NA_real_))
+  }
+
   scores <- map(seq_len(nrow(scenarios)), \(i) {
     name <- scenarios$name[i]
     paths <- site_strata[str_detect(site_strata, str_c("/", name, "/"))]
@@ -88,25 +126,24 @@ strata_scorecard <- function(site_table, model_data, site_strata, scenarios, def
     h <- hexagons |>
       filter(scenario == name) |>
       inner_join(yardsticks |> select(-base), by = "hex")
-    measures <- c(
-      site = mean(between_share(h[predictors], h$stratum, h$base)),
-      crops = mean(between_share(h[str_c("crop_", crops)], h$stratum, h$base)),
-      pesticides = if ("pesticide_load" %in% names(h)) {
-        # mean() drops the name, which c() would otherwise prefix to it
-        mean(between_share(h["pesticide_load"], h$stratum, h$base))
-      } else NA_real_,
-      stability = mean(arrow::read_parquet(path("stability"))$jaccard),
-      connectedness = strata_connectedness(h$hex, h$stratum, hex_sf)
-    )
-    tibble(scenario = name, k = scenarios$k[i], measure = names(measures),
-           value = as.numeric(measures))
-  }) |>
+    score(name, h, h$stratum, mean(arrow::read_parquet(path("stability"))$jaccard))
+  })
+  # the existing regionalisations, on the hexagons of the first scenario
+  h_all <- hexagons |>
+    filter(scenario == scenarios$name[1]) |>
+    inner_join(yardsticks |> select(-base), by = "hex")
+  regions <- imap(region_files %||% character(0), \(path, kind) {
+    hex_region <- read_regions(path, kind, definitions, states)$hex_region
+    h <- h_all |> inner_join(hex_region, by = "hex") |> filter(!is.na(region))
+    score(reference_regions(kind)$name, h, match(h$region, unique(h$region)))
+  })
+  scores <- c(scores, regions) |>
     list_rbind() |>
     filter(!is.na(value))
 
   dir.create("results/strata", showWarnings = FALSE, recursive = TRUE)
   path_csv <- "results/strata/strata_scorecard.csv"
-  write_csv(scores |> mutate(value = round(value, 3)), path_csv)
+  write_csv(scores |> mutate(across(c(value, geographic, random), \(x) round(x, 3))), path_csv)
 
   measure_labels <- c(
     site = "Site properties\ncaptured",
@@ -115,25 +152,42 @@ strata_scorecard <- function(site_table, model_data, site_strata, scenarios, def
     stability = "Stability\n(bootstrap)",
     connectedness = "Connectedness\n(neighbours alike)"
   )
+  region_names <- map_chr(names(regions), \(kind) reference_regions(kind)$name)
   plot_data <- scores |>
     mutate(
       label = str_c(scenario, " (k = ", k, ")"),
       label = factor(label, levels = rev(unique(label))),
       measure = factor(measure, levels = names(measure_labels), labels = measure_labels),
-      # the best scenario per measure
-      best = value == max(value), .by = measure
+      # the best scenario per measure (not the regionalisations)
+      fill = case_when(scenario %in% region_names ~ "region",
+                       value == max(value[!scenario %in% region_names]) ~ "best",
+                       .default = "other"),
+      .by = measure
     )
+  baselines <- plot_data |>
+    pivot_longer(c(geographic, random), names_to = "baseline", values_to = "x") |>
+    filter(!is.na(x)) |>
+    mutate(baseline = factor(baseline, levels = c("geographic", "random"), labels = c(
+      "Geographic: k compact regions (k-means on the coordinates)",
+      "Random: k strata drawn at random"
+    )))
   plot <- plot_data |>
     ggplot(aes(value, label)) +
-    geom_col(aes(fill = best), width = 0.65, show.legend = FALSE) +
-    geom_text(aes(label = scales::label_number(accuracy = 0.01)(value)), hjust = -0.15, size = 3.2,
+    geom_col(aes(fill = fill), width = 0.65, show.legend = FALSE) +
+    geom_point(aes(x, shape = baseline), data = baselines, size = 3.2, stroke = 0.9,
+               colour = "grey10") +
+    # the value right of the bar and of the baseline marks, so no mark crosses it
+    geom_text(aes(x = pmax(value, geographic, random, na.rm = TRUE) + 0.025,
+                  label = scales::label_number(accuracy = 0.01)(value)), hjust = 0, size = 3.2,
               family = plot_font, colour = "grey20") +
-    scale_fill_manual(values = c(`FALSE` = "grey70", `TRUE` = definitions$specialty_colour)) +
-    scale_x_continuous(limits = c(0, 1.15), breaks = c(0, 0.5, 1), expand = expansion(0)) +
+    scale_fill_manual(values = c(other = "grey70", best = definitions$specialty_colour,
+                                 region = "grey45")) +
+    scale_shape_manual(values = c(124, 1), name = "Baselines with the same k") +
+    scale_x_continuous(limits = c(-0.03, 1.2), breaks = c(0, 0.5, 1), expand = expansion(0)) +
     facet_wrap(~measure, nrow = 1) +
     labs(
       x = NULL, y = NULL,
-      title = "Which scenario stratifies best? The same yardsticks for every scenario",
+      title = "Which scenario stratifies best? The same yardsticks for every scenario, against baselines",
       subtitle = str_c(
         "Captured: the share of the differences between the hexagons (variance) that lies ",
         "between the strata, for the site properties (the model predictors, each counting ",
@@ -141,21 +195,26 @@ strata_scorecard <- function(site_table, model_data, site_strata, scenarios, def
         if (length(load_cols) > 0) {
           " and the pesticide load (the scenario pesticides clusters on it, so it leads there by design)"
         } else "",
-        ". Stability: mean Jaccard index of the strata in ", definitions$site_strata_bootstrap,
-        " bootstrap reclusterings (> 0.75 stable, < 0.5 dissolved). Connectedness: the share ",
-        "of neighbouring hexagons in the same stratum. Highlighted: the best scenario per ",
-        "yardstick. More strata (k) capture more by themselves; a good scenario does well on ",
-        "all yardsticks, otherwise the choice is a trade-off."
+        "; a share c makes a stratified site selection about 1 / (1 \u2212 c) times as efficient ",
+        "as sites chosen at random (0.4: 1.7). Stability: mean Jaccard index of the strata in ",
+        definitions$site_strata_bootstrap, " bootstrap reclusterings (> 0.75 stable, < 0.5 ",
+        "dissolved). Connectedness: the share of neighbouring hexagons in the same stratum. ",
+        "Highlighted: the best scenario per yardstick",
+        if (length(regions) > 0) "; dark grey: existing regionalisations" else "",
+        ". Marks: the same yardstick for a partition with the same k that knows nothing of the ",
+        "data; a scenario well above the geographic mark gains from the data, more strata (k) ",
+        "capture more by themselves."
       ),
       caption = str_c(
         "Data: DLR CropTypes v2.1 (Asam et al. 2022; Gessner et al. 2025), BGR, SoilGrids 2.0 ",
         "(ISRIC), DWD, Hengl & Parente (2021), KIT",
-        if (length(load_cols) > 0) ", JKI PAPA" else "", "."
+        if (length(load_cols) > 0) ", JKI PAPA" else "",
+        if (length(regions) > 0) ", JKI (regionalisations)" else "", "."
       )
     ) +
     theme_charts() +
-    theme(panel.grid.major.y = element_blank())
+    theme(panel.grid.major.y = element_blank(), legend.position = "bottom")
   save_plot("plots/09_strata/strata-scorecard.png", plot, width = 16,
-            height = 3 + 0.6 * nrow(scenarios), dpi = 300, bg = "white")
+            height = 3.8 + 0.6 * n_distinct(plot_data$label), dpi = 300, bg = "white")
   c(path_csv, logged_plots())
 }

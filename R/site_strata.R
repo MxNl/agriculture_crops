@@ -199,7 +199,8 @@ scenarios_k <- function(scenarios, site_strata) {
 strata_features <- function(table, model_data, model_files, scenario, definitions, states,
                             hex_km2 = definitions$site_strata_hex_km2,
                             min_points = definitions$site_strata_min_points,
-                            equal_predictors = FALSE, intensity = NULL) {
+                            equal_predictors = FALSE, intensity = NULL,
+                            importance_from = "shap") {
   weights <- site_weights(table)
   arable <- weights$base > 0
   base <- weights$base[arable]
@@ -213,7 +214,9 @@ strata_features <- function(table, model_data, model_files, scenario, definition
   equal <- scenario$equal_weights
 
   # predictors and their weights: the mean share of |SHAP| of each predictor
-  # in the models of the crops, weighted by crop area (or every crop equally)
+  # in the GAMs of the crops (importance_from "permutation": of the
+  # permutation importance in the forests), weighted by crop area (or every
+  # crop equally)
   predictors <- unique(arrow::read_parquet(model_data[2])$representative)
   models <- map(model_files, readRDS)
   models <- models[map_int(models, \(m) m$performance$value) %in% crops]
@@ -221,7 +224,8 @@ strata_features <- function(table, model_data, model_files, scenario, definition
   area <- crop_area[as.character(crops)]
   importance <- map(models, "importance") |>
     list_rbind() |>
-    mutate(share = shap / sum(shap, na.rm = TRUE), .by = value) |>
+    mutate(share = .data[[importance_from]] / sum(.data[[importance_from]], na.rm = TRUE),
+           .by = value) |>
     filter(variable %in% predictors) |>
     left_join(tibble(value = crops, area = if (equal) 1 else area), by = "value") |>
     summarise(weight = weighted.mean(share, area, na.rm = TRUE), .by = variable)
@@ -308,14 +312,15 @@ strata_cluster <- function(x, k, w, method = "ward", seed = 1) {
 # arable weight) and of the loamy ones (k_sandy + 1..k), each by
 # strata_cluster(); a class with fewer hexagons than strata gets one per
 # hexagon
-strata_cluster_apart <- function(x, sandy, k_sandy, k_loamy, w) {
+strata_cluster_apart <- function(x, sandy, k_sandy, k_loamy, w, method = "ward", seed = 1) {
   stratum <- integer(nrow(x))
   for (class in c(TRUE, FALSE)) {
     i <- which(sandy == class)
     k_class <- min(if (class) k_sandy else k_loamy, length(i))
     offset <- if (class) 0L else k_sandy
-    stratum[i] <- offset + if (k_class > 1) strata_cluster(x[i, , drop = FALSE], k_class, w[i])
-                           else 1L
+    stratum[i] <- offset + if (k_class > 1) {
+      strata_cluster(x[i, , drop = FALSE], k_class, w[i], method, seed)
+    } else 1L
   }
   stratum
 }
@@ -463,6 +468,7 @@ compute_site_strata <- function(site_table, model_data, model_files, scenario, d
 # plots_site_strata)
 plot_all_site_strata <- function(site_strata, scenarios, variables, definitions, legend_file,
                                  states, accuracy) {
+  use_context(definitions, legend_file, states)
   palette <- scenario_colours(site_strata, scenarios)
   scenarios <- scenarios_k(scenarios, site_strata)
   map(seq_len(nrow(scenarios)), \(i) {
@@ -724,6 +730,9 @@ plot_site_strata <- function(site_strata, scenario, palette, variables, definiti
     geom_sf(data = hex_sf |> select(geometry), fill = "grey90", colour = NA) +
     geom_sf(aes(fill = fill), data = hex_stability, colour = NA) +
     geom_sf(data = states, fill = NA, colour = "grey40", linewidth = 0.1) +
+    # the typical hexagon of the stratum (as on the map of the strata)
+    geom_sf(data = hex_stability |> filter(hex %in% medoids$hex), fill = NA, colour = "black",
+            linewidth = 0.6) +
     # invisible points for the legend of the classes
     geom_point(aes(x, y, colour = class), shape = 15, size = 0,
                data = tibble(x = st_coordinates(st_centroid(st_union(states)))[1],
@@ -745,8 +754,9 @@ plot_site_strata <- function(site_strata, scenario, palette, variables, definiti
         "it fell into the new cluster most similar to its stratum. One map per stratum: full ",
         "colour the core (\u2265 0.75), paler: often in another stratum, mostly at the ",
         "transition between strata, as the site conditions change gradually. Above each map ",
-        "of a stratum: the share of its arable land per class. Sites for the field trials are best ",
-        "chosen in the core of a stratum."
+        "of a stratum: the share of its arable land per class. Outlined: the typical hexagon of ",
+        "the stratum (closest to its mean). Sites for the field trials are best chosen in the ",
+        "core of a stratum."
       ),
       caption = caption_strata
     ) +

@@ -31,7 +31,7 @@ their sites suggest.
   sugar and starch factory (km, straight line) and the biogas capacity
   within `driver_radius_km` (10 km; 1 km grid, circular moving sum).
 - The drivers are profiled and ranked like site properties (profiles, rank
-  grid, bivariate maps), but are not part of the site scores, so the site
+  grid; not in the bivariate maps), but are not part of the site scores, so the site
   regions and the expected crop shares of the residual maps stay site-only.
 - Livestock units (GV) per ha of farmland (LF) of the district of each
   point, from table 41141-04-02-4 of the agricultural census 2020

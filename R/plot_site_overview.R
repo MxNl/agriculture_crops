@@ -1,12 +1,12 @@
 # Overview plots of the site profiles (target plots_site_overview; data from
 # R/site_overview.R and R/site_profiles.R; returns the paths of the plots):
 #
-# - plots/site_rank_grid.png: per crop the most distinctive site properties,
+# - plots/06_site_profiles/site_rank_grid.png: per crop the most distinctive site properties,
 #   ranked, with their importance; site_rank_grid_environment.png the same
 #   without the non-site drivers
-# - plots/site_niches.png: shift of the medians (as site_profiles_shift.png)
+# - plots/06_site_profiles/site_niches.png: shift of the medians (as site_profiles_shift.png)
 #   with crops and properties ordered by similarity (dendrograms)
-# - plots/site_profile_shapes.png: per crop (one row of panels) the shift of
+# - plots/06_site_profiles/site_profile_shapes.png: per crop (one row of panels) the shift of
 #   each property as a filled area around 0, a compact profile shape
 # - plots/07_site_maps/site_regions_k<k>.png: site regions of the arable land (map), their
 #   site properties and crop mix, per k of site_regions_k;

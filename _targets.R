@@ -54,6 +54,10 @@ compare_cepi <- isTRUE(read_definitions("definitions.yml")$cepi_compare)
 # the pesticide scenarios need the PAPA data (papa_strata, papa_root in
 # definitions.local.yml)
 use_papa <- isTRUE(read_definitions("definitions.yml")$papa_strata)
+# the regionalisations compared, as an argument of the scorecard, e.g.
+# c(bkr = bkr): the targets of their maps where available, else none
+region_kinds <- c(if (compare_bkr) "bkr", if (compare_cepi) "cepi")
+region_files <- as.call(c(quote(c), sapply(region_kinds, as.name, simplify = FALSE)))
 tar_option_set(
   packages = packages,
   trust_timestamps = TRUE,
@@ -339,7 +343,7 @@ list(
   tar_target(
     strata_map_export,
     export_strata_map(site_strata, strata_scenarios, site_registry, settings_site_strata,
-                      legend_file, states),
+                      legend_file, states, strata_sensitivity),
     format = "file"
   ),
   tar_target(
@@ -348,10 +352,15 @@ list(
     format = "file"
   ),
   # the scenarios measured with the same yardsticks (R/strata_scorecard.R)
-  tar_target(
-    strata_scorecard_plots,
-    strata_scorecard(site_table, model_data, site_strata, strata_scenarios, definitions,
-                     legend_file, states),
+  # against baselines and the regionalisations compared (ADR 30)
+  tar_target(settings_strata_scorecard, pick_settings(definitions, c(
+    "years", "site_strata_hex_km2", "site_strata_bootstrap", "site_sample_seed",
+    "site_strata_scorecard_random", "specialty_colour", "bkr_field", "cepi_field"
+  ))),
+  tar_target_raw(
+    "strata_scorecard_plots",
+    bquote(strata_scorecard(site_table, model_data, site_strata, strata_scenarios,
+                            settings_strata_scorecard, legend_file, states, .(region_files))),
     format = "file"
   ),
   if (compare_bkr) list(
@@ -377,7 +386,7 @@ list(
   tar_target(
     result_checks,
     check_results(model_crop, model_data, site_strata, strata_scenarios, pesticide_intensity,
-                  site_sample_check, settings_checks, legend_file, states),
+                  site_sample_check, settings_checks, legend_file, states, strata_sensitivity),
     format = "file"
   ),
   # crop shares compared with what the sites suggest (R/site_residuals.R)

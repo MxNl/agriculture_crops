@@ -142,9 +142,11 @@ data-driven regions with expert labels).
   close centres and many negative silhouettes, are candidates for merging.
 - Sensitivity (`site_strata_sensitivity`, target `strata_sensitivity`,
   `plots/09_strata/sensitivity_<base scenario>.png`): the base scenario
-  recomputed with one choice changed at a time (crop weight 0.3 and 0.7,
-  site properties weighted equally, hexagons of 50 and 200 km², half of the
-  sample points, k-means instead of Ward), compared with the base on the
+  recomputed with one choice changed at a time, each with the k of the
+  base (crop weight 0.3 and 0.7, site properties weighted equally, hexagons
+  of 50 and 200 km², half of the sample points, k-means instead of Ward;
+  since ADR 28 also the crop mix of 2017–2020 and of 2021–2025, since
+  ADR 30 the weights from the forests), compared with the base on the
   arable sample points (each with the stratum of its hexagon, so hexagon
   sizes can be compared): adjusted Rand index and, per base stratum, the
   Jaccard index of its best match, beside the bootstrap stability as the
@@ -233,7 +235,8 @@ data-driven regions with expert labels).
   (target `strata_map_export`, `R/strata_export.R`):
   `results/strata/strata_hexagons.gpkg` (hexagons in EPSG:4326),
   `results/strata/strata_map.csv` (scenario x hexagon: stratum, name,
-  colour, typical hexagon, stability, the three largest crop shares) and
+  colour, typical hexagon, stability of the stratum and of the hexagon, the
+  three largest crop shares, the pesticide load, the consensus core) and
   `results/strata/strata_scenarios.csv` (button label and settings per
   scenario, `k_supported`, the silhouette peaks, the mean stability). Names and colours come from the same functions as the plots
   (`strata_names()`, `scenario_colours()`), so map and plots agree.

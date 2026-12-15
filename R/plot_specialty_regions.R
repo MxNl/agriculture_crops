@@ -19,7 +19,7 @@
 #    numbered windows; the specialty crop in one colour (specialty_colour),
 #    all other classes in grey
 #
-# - plots/specialty_regions_<year>.png
+# - plots/03_specialty_regions/specialty_regions_<year>.png
 #
 # The map is read via HTTP; set the environment variable CTM_PATH to use a
 # local copy instead. The resampled map is kept in cache/thuenen/ (its name

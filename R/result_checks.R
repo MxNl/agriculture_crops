@@ -16,7 +16,8 @@ check_rows <- function(check, scope, value, bad, limit, note) {
 }
 
 check_results <- function(model_crop, model_data, site_strata, scenarios, pesticide_intensity,
-                          sample_check, definitions, legend_file, states) {
+                          sample_check, definitions, legend_file, states,
+                          strata_sensitivity = character(0)) {
   use_context(definitions, legend_file, states)
   limits <- definitions$checks
   crop_name <- \(v) legend$class[match(v, legend$value)]
@@ -136,7 +137,21 @@ check_results <- function(model_crop, model_data, site_strata, scenarios, pestic
     )
   } else tibble()
 
-  checks <- bind_rows(sample, models, strata, pesticides)
+  # consensus core of the base scenario of the sensitivity (ADR 30)
+  consensus <- if (length(strata_sensitivity) >= 4) {
+    core <- arrow::read_parquet(strata_sensitivity[4]) |>
+      summarise(share = sum(base * core) / sum(base), .by = stratum) |>
+      arrange(stratum)
+    base_name <- arrow::read_parquet(strata_sensitivity[1])$base[1]
+    with(core, check_rows(
+      str_glue("strata: share of a stratum in the consensus core [{base_name}]"),
+      stratum, share, share < limits$consensus_core_min,
+      str_c("< ", limits$consensus_core_min),
+      "the stratum hinges on the choices of the method; merge it with its neighbour rather than give it a site (strata-consensus plot)"
+    ))
+  } else tibble()
+
+  checks <- bind_rows(sample, models, strata, pesticides, consensus)
   warnings <- filter(checks, status == "warn")
   if (nrow(warnings) > 0) {
     message(str_glue("result checks: {nrow(warnings)} of {nrow(checks)} to look at"))

@@ -1,3 +1,4 @@
+# reference CRS of the maps and the sample (ETRS89 / UTM zone 32N)
 crs_reference: 25832
 
 # DLR CropTypes years to download, reproject and plot (version 2.1:
@@ -251,18 +252,26 @@ site_strata_comparisons:
 site_strata_texture_sand: 50
 # bootstrap reclusterings for the stability of the strata
 site_strata_bootstrap: 50
+# random partitions per scenario as the chance baseline of the scorecard
+# (ADR 30)
+site_strata_scorecard_random: 20
 # sensitivity of the strata: the base scenario recomputed with one choice
 # changed at a time: weight of the crop mix (crop_weight), every site
-# property weighted equally (equal_predictors), hexagon size (hex_km2), a
+# property weighted equally (equal_predictors), the weights from the forests
+# (importance: permutation, instead of the GAMs), hexagon size (hex_km2), a
 # share of the sample points (sample_share), k-means instead of Ward
 # (method: kmeans), the crop mix of a period (years: first and last);
-# optional label
+# optional label. Set base to the chosen scenario: its consensus core (ADR
+# 30) are the hexagons stable in the bootstrap (>= 0.75) that keep their
+# stratum in at least consensus_share of the variants
 site_strata_sensitivity:
   base: top-crops
+  consensus_share: 0.75
   variants:
     - {name: crop-weight-0.3, crop_weight: 0.3}
     - {name: crop-weight-0.7, crop_weight: 0.7}
     - {name: equal-predictors, equal_predictors: true}
+    - {name: forest-weights, importance: permutation}
     - {name: hexagons-50, hex_km2: 50}
     - {name: hexagons-200, hex_km2: 200}
     - {name: half-points, sample_share: 0.5}
@@ -301,6 +310,7 @@ checks:
   strata_min_hexagons: 20        # hexagons of the smallest stratum
   strata_jaccard_min: 0.6        # Hennig (2007): < 0.6 doubtful, < 0.5 dissolved
   strata_unstable_share: 0.25    # arable land in hexagons with stability < 0.5
+  consensus_core_min: 0.5        # share of a stratum in the consensus core (ADR 30)
   pesticide_group_kg_ha: 20      # kg/ha of a crop in one group
   pesticide_crop_kg_ha: 30       # kg/ha of a crop in all groups (and of a stratum)
 # pesticide intensity of the crops from the JKI PAPA surveys (confidential:

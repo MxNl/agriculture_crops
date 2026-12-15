@@ -6,6 +6,8 @@
 # - crop_weight: weight of the crop mix (scenario: site_strata_crop_weight)
 # - equal_predictors: every site property weighted equally instead of by its
 #   importance in the models
+# - importance: "permutation": the weights from the permutation importance of
+#   the forests instead of the |SHAP| of the GAMs
 # - hex_km2: size of the hexagons (the minimum of points scaled with it)
 # - sample_share: a random share of the sample points only
 # - method: "kmeans" instead of Ward clustering
@@ -22,13 +24,19 @@
 # - results/strata/sensitivity/sensitivity_jaccard.parquet: variant x base
 #   stratum: Jaccard index and share of the base stratum in its best match
 # - results/strata/sensitivity/sensitivity_hexagons.parquet: variant x
-#   hexagon: hexagon size, stratum, colour matched to the base strata
+#   hexagon: hexagon size, arable weight, stratum, colour matched to the base
+#   strata
+# - results/strata/sensitivity/sensitivity_consensus.parquet: base hexagon:
+#   arable weight, stratum, bootstrap stability, share of the variants in
+#   which it keeps its stratum (agreement), consensus core (stability >=
+#   0.75 and agreement >= consensus_share; ADR 30)
 
 # readable label of a variant
 sensitivity_label <- function(v, definitions) {
   if (!is.null(v$label)) return(v$label)
   if (!is.null(v$crop_weight)) return(str_c("Crop weight ", scales::label_percent()(v$crop_weight)))
   if (isTRUE(v$equal_predictors)) return("Site properties weighted equally")
+  if (identical(v$importance, "permutation")) return("Weights from the forest (permutation)")
   if (!is.null(v$hex_km2)) return(str_c("Hexagons of ", v$hex_km2, " km\u00B2"))
   if (!is.null(v$sample_share)) {
     return(str_c(scales::label_percent()(v$sample_share), " of the sample points"))
@@ -47,6 +55,10 @@ compute_strata_sensitivity <- function(site_table, model_data, model_files, site
   # with the k chosen for the base scenario
   scenario <- scenarios_k(scenarios, site_strata) |> filter(name == base_name)
   stopifnot("site_strata_sensitivity$base is not a scenario" = nrow(scenario) == 1)
+  if ((scenario$pesticide_weight %||% 0) > 0) {
+    stop("The sensitivity does not recompute the pesticide load; choose a base scenario ",
+         "without it (site_strata_sensitivity$base)")
+  }
   palette <- scenario_colours(site_strata, scenarios)
   base_colours <- strata_palette(palette, base_name)
   k <- scenario$k
@@ -73,14 +85,26 @@ compute_strata_sensitivity <- function(site_table, model_data, model_files, site
     min_points <- max(5, round(definitions$site_strata_min_points * km2 / hex_km2 * share))
     f <- strata_features(tab, model_data, model_files, sc, definitions, states, hex_km2 = km2,
                          min_points = min_points,
-                         equal_predictors = isTRUE(v$equal_predictors))
-    stratum <- strata_cluster(f$x, k, f$hexagons$base, v$method %||% "ward",
-                              definitions$site_sample_seed)
+                         equal_predictors = isTRUE(v$equal_predictors),
+                         importance_from = v$importance %||% "shap")
+    stratum <- if (is.na(scenario$k_sandy)) {
+      strata_cluster(f$x, k, f$hexagons$base, v$method %||% "ward", definitions$site_sample_seed)
+    } else {
+      # sandy and loamy apart, as in compute_site_strata()
+      sand <- tibble(hex = f$point_hex, sand = tab$sand[f$arable], w = f$base) |>
+        filter(!is.na(hex), !is.na(sand)) |>
+        summarise(sand = weighted.mean(sand, w), .by = hex)
+      sandy <- coalesce(sand$sand[match(f$hexagons$hex, sand$hex)] >=
+                          definitions$site_strata_texture_sand, FALSE)
+      strata_cluster_apart(f$x, sandy, scenario$k_sandy, scenario$k_loamy, f$hexagons$base,
+                           v$method %||% "ward", definitions$site_sample_seed)
+    }
     list(
       points = tibble(point = tab$point[f$arable], hex = f$point_hex, w = f$base,
                       stratum = stratum[match(f$point_hex, f$hexagons$hex)]) |>
         filter(!is.na(stratum)),
-      hexagons = tibble(hex_km2 = km2, hex = f$hexagons$hex, stratum = stratum)
+      hexagons = tibble(hex_km2 = km2, hex = f$hexagons$hex, base = f$hexagons$base,
+                        stratum = stratum)
     )
   }
 
@@ -93,6 +117,18 @@ compute_strata_sensitivity <- function(site_table, model_data, model_files, site
     jaccard <- best_jaccard(d$base_stratum, d$stratum, d$w) |>
       transmute(variant = v$name, base_stratum = as.integer(class), jaccard, share)
     matched <- matched_colours(d$stratum, d$base_stratum, d$w, colours, k)
+    # does a base hexagon keep its stratum? each stratum of the variant
+    # matched to the base stratum it overlaps most; a hexagon agrees where
+    # most of its arable points lie in a stratum matched to its base stratum
+    overlap <- tapply(d$w, list(d$stratum, d$base_stratum), sum)
+    overlap[is.na(overlap)] <- 0
+    to_base <- set_names(as.integer(colnames(overlap))[apply(overlap, 1, which.max)],
+                         rownames(overlap))
+    agree <- d |>
+      mutate(agree = to_base[as.character(stratum)] == base_stratum) |>
+      inner_join(base$points |> select(point, hex), by = "point") |>
+      summarise(agree = weighted.mean(agree, w) >= 0.5, .by = hex) |>
+      mutate(variant = v$name)
     list(
       summary = tibble(variant = v$name, label = sensitivity_label(v, definitions),
                        ari = adjusted_rand(d$base_stratum, d$stratum),
@@ -100,7 +136,8 @@ compute_strata_sensitivity <- function(site_table, model_data, model_files, site
       jaccard = jaccard,
       hexagons = r$hexagons |>
         left_join(matched |> select(stratum, colour), by = "stratum") |>
-        mutate(variant = v$name)
+        mutate(variant = v$name),
+      agree = agree
     )
   })
 
@@ -120,6 +157,29 @@ compute_strata_sensitivity <- function(site_table, model_data, model_files, site
   arrow::write_parquet(summary |> mutate(base = base_name), paths[1])
   arrow::write_parquet(map(results, "jaccard") |> list_rbind(), paths[2])
   arrow::write_parquet(hexagons, paths[3])
+
+  # consensus core (ADR 30): the base hexagons that are stable in the
+  # bootstrap (stability >= 0.75) and keep their stratum in at least
+  # consensus_share of the variants; field sites in it hold whatever choice
+  # of the method
+  scenario_hexagons <- arrow::read_parquet(
+    site_strata[str_detect(site_strata, str_c("/", base_name, "/strata_hexagons\\.parquet$"))]
+  )
+  consensus <- base$hexagons |>
+    select(hex, base, stratum) |>
+    left_join(scenario_hexagons |> select(hex, scenario_stratum = stratum, stability),
+              by = "hex") |>
+    left_join(map(results, "agree") |> list_rbind() |>
+                summarise(agreement = mean(agree), variants = n(), .by = hex),
+              by = "hex") |>
+    mutate(core = !is.na(stability) & stability >= 0.75 &
+             !is.na(agreement) & agreement >= (settings$consensus_share %||% 0.75))
+  if (any(consensus$stratum != consensus$scenario_stratum, na.rm = TRUE)) {
+    warning("The base strata of the sensitivity differ from those of scenario ", base_name,
+            "")
+  }
+  paths[4] <- "results/strata/sensitivity/sensitivity_consensus.parquet"
+  arrow::write_parquet(consensus |> select(-scenario_stratum), paths[4])
   paths
 }
 
@@ -142,7 +202,7 @@ plot_strata_sensitivity <- function(strata_sensitivity, site_strata, scenarios, 
   summary <- summary |>
     mutate(title = fct_inorder(if_else(
       variant == "base", label,
-      str_c(label, "\nadjusted Rand index ", scales::label_number(accuracy = 0.01)(ari))
+      str_c(str_wrap(label, 28), "\nadjusted Rand index ", scales::label_number(accuracy = 0.01)(ari))
     )))
   hex_sf <- map(unique(hexagons$hex_km2), \(km2) {
     site_hexagons(states, km2) |>
@@ -215,5 +275,64 @@ plot_strata_sensitivity <- function(strata_sensitivity, site_strata, scenarios, 
   n_row <- ceiling(nrow(summary) / 4)
   save_plot(str_glue("plots/09_strata/sensitivity_{base_name}.png"), plot, width = 20,
             height = 5.5 * n_row + 7, dpi = 300, bg = "white")
+
+  # 3. consensus core (ADR 30): map and the share of each stratum's arable
+  # land in it
+  consensus <- arrow::read_parquet(strata_sensitivity[4])
+  medoids <- arrow::read_parquet(paths[str_detect(paths, "strata_medoids\\.parquet$")])
+  min_share <- definitions$checks$consensus_core_min %||% 0.5
+  consensus_share <- definitions$site_strata_sensitivity$consensus_share %||% 0.75
+  n_variants <- nrow(summary) - 1
+  core_share <- consensus |>
+    summarise(share = sum(base * core) / sum(base), .by = stratum) |>
+    mutate(axis = factor(strata_axis[stratum], levels = rev(strata_axis)))
+  plot_consensus_map <- site_hexagons(states, definitions$site_strata_hex_km2) |>
+    inner_join(consensus, by = "hex") |>
+    mutate(fill = if_else(core, colours[stratum], "#E3E3E3")) |>
+    ggplot() +
+    geom_sf(aes(fill = fill), colour = NA) +
+    geom_sf(data = states, fill = NA, colour = "grey30", linewidth = 0.15) +
+    # the typical hexagon of each stratum
+    geom_sf(data = site_hexagons(states, definitions$site_strata_hex_km2) |>
+              filter(hex %in% medoids$hex), fill = NA, colour = "black", linewidth = 0.6) +
+    scale_fill_identity() +
+    coord_sf(datum = NA) +
+    theme_maps()
+  plot_consensus_bars <- core_share |>
+    ggplot(aes(share, axis)) +
+    geom_col(aes(fill = colours[stratum]), width = 0.7) +
+    geom_vline(xintercept = min_share, linetype = "dashed", colour = "grey30") +
+    geom_text(aes(label = scales::label_percent(accuracy = 1)(share)), hjust = -0.15,
+              size = 3.2, colour = "grey20") +
+    scale_fill_identity() +
+    scale_x_continuous(labels = scales::label_percent(), limits = c(0, 1.1),
+                       breaks = seq(0, 1, 0.25), expand = expansion(0)) +
+    labs(x = "Share of the stratum's arable land in the consensus core", y = NULL,
+         title = "Consensus core of each stratum") +
+    theme_charts() +
+    theme(axis.text.y.left = axis_marquee, plot.title = element_text(size = rel(0.9)))
+  plot_consensus <- (plot_consensus_map | plot_consensus_bars) +
+    plot_layout(widths = c(1.2, 1)) +
+    plot_annotation(
+      title = str_glue("Where do the strata hold whatever the choices of the method? ({base_name})"),
+      subtitle = str_glue(
+        "Consensus core (coloured): hexagons stable in the bootstrap (\u2265 0.75 of ",
+        "{definitions$site_strata_bootstrap} resamplings) that keep their stratum in at least ",
+        "{scales::label_percent()(consensus_share)} of the {n_variants} variants of the ",
+        "sensitivity analysis (most of their arable points in a stratum matched to theirs). ",
+        "Grey: at the transitions between strata or dependent on a choice of the method. ",
+        "Outlined: the typical hexagon of each stratum. ",
+        "Field sites placed in the core do not hinge on these choices; a stratum with less than ",
+        "{scales::label_percent()(min_share)} in its core (dashed) is better merged with its ",
+        "neighbour than given a site of its own."
+      ),
+      caption = str_c(
+        "Data: DLR CropTypes v2.1 (Asam et al. 2022; Gessner et al. 2025), BGR, SoilGrids 2.0 ",
+        "(ISRIC), DWD, Hengl & Parente (2021), KIT. Borders: Natural Earth."
+      ),
+      theme = theme_charts()
+    )
+  save_plot(str_glue("plots/09_strata/strata-consensus_{base_name}.png"), plot_consensus,
+            width = 18, height = 11, dpi = 300, bg = "white")
   logged_plots()
 }

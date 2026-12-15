@@ -1,6 +1,6 @@
 # 1. DLR CropTypes maps as the source of crop data
 
-- Status: accepted
+- Status: accepted; the version updated to 2.1 by ADR 23
 - Date: 2026-10-17
 - Code: `R/croptypes.R`; settings `years`, `crs_reference`
 

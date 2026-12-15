@@ -3,10 +3,10 @@
 # agricultural classes are shown in their own colours but faded.
 #
 # Outputs:
-# - plots/top<n>_crops_germany_<year>.png: one row of maps per year
-# - plots/top<n>_crops_germany_<grid_years>_grid.png: grid_years as rows,
+# - plots/01_crop_maps/top<n>_crops_germany_<year>.png: one row of maps per year
+# - plots/01_crop_maps/top<n>_crops_germany_<grid_years>_grid.png: grid_years as rows,
 #   columns = rank
-# - plots/top<ranking_top_n>_crops_germany_<first>-<last>_ranking.png: ranked
+# - plots/01_crop_maps/top<ranking_top_n>_crops_germany_<first>-<last>_ranking.png: ranked
 #   alluvial chart of crop rank and area over all years
 #
 # Facet labels are filled with the crop's legend colour so a crop can be

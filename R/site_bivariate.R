@@ -141,7 +141,7 @@ plot_site_bivariate <- function(site_bivariate, variables, definitions, legend_f
       ),
       caption = str_c(
         "Data: DLR CropTypes v2.1 (Asam et al. 2022; Gessner et al. 2025), BGR, SoilGrids 2.0 ",
-        "(ISRIC), DWD, Hengl & Parente (2021), KIT, MaStR, OpenStreetMap. Borders: Natural Earth."
+        "(ISRIC), DWD, Hengl & Parente (2021), KIT. Borders: Natural Earth."
       ),
       theme = theme_maps()
     )

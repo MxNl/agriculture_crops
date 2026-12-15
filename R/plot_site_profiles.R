@@ -1,13 +1,13 @@
 # Plots of the site profiles of R/site_profiles.R (target
 # plots_site_profiles; returns the paths of the plots):
 #
-# - plots/site_profiles_shift.png: crops x site variables, the shift of the
+# - plots/06_site_profiles/site_profiles_shift.png: crops x site variables, the shift of the
 #   crop's median from the median of all arable land
-# - plots/site_profiles_deciles_<group>.png: per variable the selection ratio
+# - plots/06_site_profiles/site_profiles_deciles_<group>.png: per variable the selection ratio
 #   of each crop in the ten classes of the variable on all arable land
 #   (groups with fewer than three variables join the plot of the group
 #   before, e.g. deciles_terrain_hydrology)
-# - plots/site_profiles_categories.png: the categorical variables (soil type,
+# - plots/06_site_profiles/site_profiles_categories.png: the categorical variables (soil type,
 #   groundwater class, hydrogeology) in one plot, selection ratio per class
 
 # selection ratio scale: log2, symmetric (0.5 and 2 equally far from 1)

@@ -57,7 +57,8 @@ stakeholders, so additions have to earn their place.
   connectedness (share of neighbouring hexagons in the same stratum).
   More strata capture more variance by themselves, so k is shown with each
   scenario. A scenario that does well on all yardsticks is preferred;
-  otherwise the choice is a stated trade-off.
+  otherwise the choice is a stated trade-off. ADR 30 adds baselines with
+  the same k, the existing regionalisations and a decision rule.
 
 ## Consequences
 

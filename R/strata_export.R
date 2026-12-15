@@ -8,7 +8,8 @@
 #   colour, medoid, stability (of the stratum), hex_stability (of the
 #   hexagon: share of the bootstrap resamples it stayed in its stratum;
 #   R/site_strata.R), the three largest crop shares, the
-#   pesticide load of the stratum (kg/ha and year; empty without PAPA)
+#   pesticide load of the stratum (kg/ha and year; empty without PAPA),
+#   consensus_core (base scenario of the sensitivity, ADR 30; else empty)
 # - results/strata/strata_scenarios.csv: per scenario a button label and
 #   its settings (k, crop_weight, pesticide_weight, first_year, last_year),
 #   whether the data support its k (k_supported: a local peak of the
@@ -142,7 +143,7 @@ scenario_label <- function(scenario, definitions) {
 }
 
 export_strata_map <- function(site_strata, scenarios, variables, definitions, legend_file,
-                              states) {
+                              states, strata_sensitivity = character(0)) {
   use_context(definitions, legend_file, states)
   palette <- scenario_colours(site_strata, scenarios)
 
@@ -182,6 +183,15 @@ export_strata_map <- function(site_strata, scenarios, variables, definitions, le
       arrange(hex)
   }) |>
     list_rbind()
+  # the consensus core of the base scenario of the sensitivity (ADR 30; NA
+  # for the other scenarios)
+  map_rows$consensus_core <- NA
+  if (length(strata_sensitivity) >= 4) {
+    base_name <- arrow::read_parquet(strata_sensitivity[1])$base[1]
+    core <- arrow::read_parquet(strata_sensitivity[4])
+    rows <- map_rows$scenario == base_name
+    map_rows$consensus_core[rows] <- core$core[match(map_rows$hex[rows], core$hex)] %in% TRUE
+  }
 
   scenarios <- scenarios_k(scenarios, site_strata)
   scenario_rows <- map(seq_len(nrow(scenarios)), \(i) {

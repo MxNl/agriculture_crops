@@ -49,6 +49,7 @@ when the record was written.
 - [27. Plausibility checks of the results](0027-plausibility-checks-of-the-results.md)
 - [28. Simpler strata: elevation back, k from the data, five scenarios, scorecard](0028-simpler-strata.md)
 - [29. Models of the crop locations with tidymodels](0029-models-with-tidymodels.md)
+- [30. Baselines, consensus core and a decision rule for the strata](0030-baselines-consensus-core-decision-rule.md)
 
 ## Workflow
 

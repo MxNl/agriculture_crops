@@ -74,7 +74,7 @@ follow.
 - Diagnostics (`plots/08_site_models/site_models_diagnostics.png`,
   `site_models_residuals.png`): the R² of each fold beside the overall R²
   (how much it depends on the region held out), and the R² of the
-  out-of-block predictions summed to hexagons of `site_residual_hex_km2`
+  out-of-block predictions summed to hexagons of `site_strata_hex_km2`
   (100 km², ≥ 20 points; the crop share of a region, the scale of the
   strata); the deviance explained by
   the GAM; calibration of the out-of-block predictions in ten bins of equal

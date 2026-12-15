@@ -14,7 +14,7 @@ little about what a typical field looks like.
 
 - **Median field size** per hexagon (ADR 6) and per state.
 - **Relative size**: a hexagon's median in percent of the median of all
-  arable polygons in Germany, binned symmetrically on a log scale (80 % and
+  arable polygons of the covered states, binned symmetrically on a log scale (80 % and
   125 % are both a factor of 1.25 from the median), so "smaller" and
   "larger" are balanced.
 - **Size of the field the typical hectare lies in**: the area-weighted

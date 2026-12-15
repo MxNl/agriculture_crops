@@ -17,8 +17,8 @@ needs the crop sequence of each pixel, not only areas.
   - pixels that grew the crop at least once (`n_ever`),
   - the summed years with the crop (`sum_years`, the sum of the yearly
     class counts),
-  - mean years grown = `sum_years / n_ever`, from 1 (once) to 8 (every
-    year).
+  - mean years grown = `sum_years / n_ever`, from 1 (once) to the number of years
+    (9 for 2017–2025: every year).
   Cells are blank where `n_ever` is below 5 % of the mean farmland.
 - **Rotation:** national pixel counts of the transitions from each crop in
   year *t* to the crop in year *t* + 1, for all eight consecutive year pairs;

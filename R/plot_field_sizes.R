@@ -1,28 +1,28 @@
 # Field size maps and charts from the field tables of R/field_tables.R and
 # the DLR crops of R/field_crops.R:
 #
-# - plots/field_size_map.png: median field size per hexagon
-# - plots/field_size_map_land_use.png: arable land and grassland separately
-# - plots/field_size_vs_median_map.png: median field size per hexagon in
+# - plots/04_field_sizes/field_size_map.png: median field size per hexagon
+# - plots/04_field_sizes/field_size_map_land_use.png: arable land and grassland separately
+# - plots/04_field_sizes/field_size_vs_median_map.png: median field size per hexagon in
 #   percent of the median of all polygons, binned diverging scale, beside
 #   ridgelines of the size distribution per state
-# - plots/field_size_area_share.png: share of arable land in fields up to a
+# - plots/04_field_sizes/field_size_area_share.png: share of arable land in fields up to a
 #   given size per state; the size where the curve crosses 50% is the size of
 #   the field the typical hectare lies in
-# - plots/field_size_zoom.png: the real field polygons in windows chosen per
+# - plots/04_field_sizes/field_size_zoom.png: the real field polygons in windows chosen per
 #   unit at percentiles of the median field size, coloured like the map
-# - plots/field_size_by_crop.png: median field size per crop (DLR) and state
-# - plots/field_size_by_crop_ridges.png: field size distribution per crop
+# - plots/04_field_sizes/field_size_by_crop.png: median field size per crop (DLR) and state
+# - plots/04_field_sizes/field_size_by_crop_ridges.png: field size distribution per crop
 #   (DLR), all states pooled
-# - plots/field_size_crop_mix.png: crop shares per field size class
+# - plots/04_field_sizes/field_size_crop_mix.png: crop shares per field size class
 #   (marimekko, column width = area of the class)
-# - plots/field_size_edges_map.png: field edges per ha of arable land per
+# - plots/04_field_sizes/field_size_edges_map.png: field edges per ha of arable land per
 #   hexagon and state
-# - plots/field_size_crop_diversity_map.png: bivariate map of field size and
+# - plots/04_field_sizes/field_size_crop_diversity_map.png: bivariate map of field size and
 #   crop diversity (the 500 m class counts of R/crop_change_stats.R)
-# - plots/field_size_crop_diversity_<first>-<last>_map.png: the same with the
+# - plots/04_field_sizes/field_size_crop_diversity_<first>-<last>_map.png: the same with the
 #   crop diversity of all years pooled (crop rotation counts)
-# - plots/field_size_time_series.png: field sizes over the yearly editions of
+# - plots/04_field_sizes/field_size_time_series.png: field sizes over the yearly editions of
 #   the collections in field_time_series
 #
 # All field size plots show arable land only, as the crop plots of

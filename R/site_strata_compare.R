@@ -78,9 +78,10 @@ scenario_colours <- function(site_strata, scenarios) {
 # per unit, with weights w): the colour of the base stratum it overlaps most
 # (Jaccard index), further strata matched to the same one (splits) lighter
 # and darker shades, strata without a counterpart (Jaccard < 0.15) the
-# spare colours after the k_base base colours
+# spare colours after the k_base base colours (then batlow colours, so 12
+# base strata still leave spares)
 matched_colours <- function(stratum, base_stratum, w, colours, k_base) {
-  spare <- colours[-seq_len(k_base)]
+  spare <- c(colours[-seq_len(k_base)], scico::scico(12, palette = "batlow", categorical = TRUE))
   shade <- \(colour, i) {
     if (i == 1) return(colour)
     amount <- 25 * ceiling((i - 1) / 2)
@@ -210,10 +211,9 @@ regions_file <- function(definitions, kind) {
   path
 }
 
-compare_strata_regions <- function(site_strata, scenarios, regions_path, definitions, states,
-                                   kind) {
-  use_context(definitions, states = states)
-  start_plot_log()
+# the regions of a regionalisation (polygons, one per region) and the region
+# of each hexagon of site_strata_hex_km2 (the one its centre lies in)
+read_regions <- function(regions_path, kind, definitions, states) {
   ref <- reference_regions(kind)
   regions <- st_read(regions_path, quiet = TRUE)
   fields <- setdiff(names(regions), attr(regions, "sf_column"))
@@ -239,6 +239,18 @@ compare_strata_regions <- function(site_strata, scenarios, regions_path, definit
   hex_region <- st_join(centres, regions, join = st_intersects) |>
     st_drop_geometry() |>
     distinct(hex, .keep_all = TRUE)
+  list(regions = regions, hex_region = hex_region)
+}
+
+compare_strata_regions <- function(site_strata, scenarios, regions_path, definitions, states,
+                                   kind) {
+  use_context(definitions, states = states)
+  start_plot_log()
+  ref <- reference_regions(kind)
+  read <- read_regions(regions_path, kind, definitions, states)
+  regions <- read$regions
+  hex_region <- read$hex_region
+  hex_sf <- site_hexagons(states, definitions$site_strata_hex_km2)
   region_lines <- st_cast(st_boundary(regions), "MULTILINESTRING")
 
   # few regions (<= compare_regions_facets_max): one small map per region

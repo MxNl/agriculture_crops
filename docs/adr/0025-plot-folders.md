@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-07
-- Code: all `R/plot_*.R` and `R/site_*.R`, `save_plot()` in `R/functions.R`,
+- Code: all `R/plot_*.R` and `R/site_*.R`, `R/papa.R`, `R/strata_scorecard.R`, `save_plot()` in `R/functions.R`,
   `fixed_legend()` in `R/strata_export.R`
 
 ## Context
@@ -37,7 +37,8 @@ the data and the periods are sensitivity variants, so neither is part of
 the name), so the figures of one kind sort together:
 `strata-map_`, `strata-k_`, `strata-stability_`, `strata-structure_<scenario>.png`,
 `compare-scenarios_<a>_vs_<b>.png`, `compare-bkr_<scenario>.png`, `compare-cepi_<scenario>.png`,
-`sensitivity_<base scenario>.png`, `pesticide-intensity.png`, `strata-scorecard.png`.
+`sensitivity_<base scenario>.png`, `strata-consensus_<base scenario>.png`,
+`pesticide-intensity.png`, `strata-scorecard.png`.
 
 ## Consequences
 

@@ -31,8 +31,9 @@ the reference units of their land parcel identification system.
     Schleswig-Holstein, Saxony, Saxony-Anhalt, Thuringia.
   The field blocks of Brandenburg and Lower Saxony are read as well, only to
   compare blocks with fields.
-- Baden-Württemberg, Mecklenburg-Western Pomerania and Rhineland-Palatinate
-  are not included (no comparable open data).
+- Baden-Württemberg (only cadastral sub-parcels), Rhineland-Palatinate (no
+  data) and Mecklenburg-Western Pomerania (download capped at 20,000
+  blocks) are not included.
 - Compute areas and perimeters from the geometry in the reference CRS
   (EPSG:25832); the published areas differ between states (some are
   eligible areas).
