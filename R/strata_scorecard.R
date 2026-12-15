@@ -30,7 +30,9 @@
 #
 # - results/strata/strata_scorecard.csv: scenario (or regionalisation), k,
 #   measure, value, geographic and random (the baselines at the same k)
-# - plots/09_strata/strata-scorecard.png
+# - plots/09_strata/strata-scorecard.png: the rows sorted by the sum of
+#   site properties, crop mix and connectedness (the yardsticks every row
+#   has)
 
 # the share of the variance of each column of v between the groups g,
 # weighted by w
@@ -174,10 +176,20 @@ strata_scorecard <- function(site_table, model_data, site_strata, scenarios, def
   )
   region_names <- c(map_chr(names(regions), \(kind) reference_regions(kind)$name),
                     if (length(site_region_rows) > 0) "site regions")
+  # rows sorted by the sum of the yardsticks every row has (site
+  # properties, crop mix, connectedness; the pesticide load is missing
+  # without the PAPA data and the target of one scenario, the stability is
+  # missing for the regionalisations), the best at the top
+  ranking <- scores |>
+    filter(measure %in% c("site", "crops", "connectedness")) |>
+    summarise(sum = sum(value), .by = c(scenario, k)) |>
+    arrange(desc(sum)) |>
+    mutate(label = str_c(scenario, " (k = ", k, ", sum ",
+                         scales::label_number(accuracy = 0.01)(sum), ")"))
   plot_data <- scores |>
+    left_join(ranking |> select(scenario, k, label), by = c("scenario", "k")) |>
     mutate(
-      label = str_c(scenario, " (k = ", k, ")"),
-      label = factor(label, levels = rev(unique(label))),
+      label = factor(label, levels = rev(ranking$label)),
       measure = factor(measure, levels = names(measure_labels), labels = measure_labels),
       # the best scenario per measure (not the regionalisations)
       fill = case_when(scenario %in% region_names ~ "region",
@@ -220,7 +232,8 @@ strata_scorecard <- function(site_table, model_data, site_strata, scenarios, def
         "as sites chosen at random (0.4: 1.7). Stability: mean Jaccard index of the strata in ",
         definitions$site_strata_bootstrap, " bootstrap reclusterings (> 0.75 stable, < 0.5 ",
         "dissolved). Connectedness: the share of neighbouring hexagons in the same stratum. ",
-        "Highlighted: the best scenario per yardstick",
+        "Sorted by the sum of site properties, crop mix and connectedness (the yardsticks ",
+        "every row has). Highlighted: the best scenario per yardstick",
         if (length(region_names) > 0) {
           str_c("; dark grey: regionalisations (",
                 str_flatten_comma(c(

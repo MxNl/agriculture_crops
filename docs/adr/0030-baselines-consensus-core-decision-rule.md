@@ -39,8 +39,11 @@ selection about 1 / (1 − c) times as efficient as sites chosen at random.
     arable points on their site properties, `site_regions_k`; each hexagon
     in the region of most of its arable land) as further rows, with the
     baselines at their number of regions.
-  The scorecard marks the baselines on each bar; the csv has the columns
-  `geographic` and `random`.
+  The scorecard marks the baselines on each bar and sorts the rows by the
+  sum of site properties, crop mix and connectedness (the yardsticks every
+  row has: the pesticide load needs the PAPA data and is the target of one
+  scenario, the regionalisations have no bootstrap stability); the csv
+  has the columns `geographic` and `random`.
 - **Consensus core** of the base scenario of the sensitivity analysis
   (`site_strata_sensitivity$base`, set to the chosen scenario): the
   hexagons stable in the bootstrap (hexagon stability ≥ 0.75) that keep
@@ -133,4 +136,3 @@ choice of the method.
   site properties 0.41, stability 0.64; trade-off: the lowest connectedness, 0.80).
 - The thresholds (stability 0.75, agreement 75 %, core 50 %) are
   unchanged and are not changed again after this run.
-
