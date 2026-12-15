@@ -15,10 +15,11 @@
 # site_strata_comparisons), plots/09_strata/compare-bkr_<scenario>.png,
 # plots/09_strata/compare-cepi_<scenario>.png
 
-# Tableau 10 (extended to 12): clearly distinct colours for the strata
+# Tableau 10 (extended to 12, its grey replaced by olive, as greyer colours mark
+# unstable hexagons): clearly distinct colours for the strata
 strata_colours <- function(k) {
   tableau <- c("#4E79A7", "#F28E2B", "#E15759", "#76B7B2", "#59A14F", "#EDC948", "#B07AA1",
-               "#FF9DA7", "#9C755F", "#BAB0AC", "#2F4B7C", "#8CD17D")
+               "#FF9DA7", "#9C755F", "#B6992D", "#2F4B7C", "#8CD17D")
   if (k <= 12) tableau[seq_len(k)] else scico::scico(k, palette = "batlow", categorical = TRUE)
 }
 

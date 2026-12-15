@@ -187,7 +187,7 @@ plot_strata_structure_scenario <- function(paths, scenario, colours, variables, 
               hjust = -0.1, size = 2.6, colour = "grey30") +
     scale_fill_manual(values = c(`Site property` = "#8C6D31", `Crop share` = "#59A14F"),
                       name = NULL) +
-    scale_x_continuous(labels = scales::label_percent(accuracy = 1),
+    scale_x_continuous(labels = scales::label_percent(),
                        expand = expansion(mult = c(0, 0.2))) +
     labs(x = "Share of the variance between the strata", y = NULL,
          title = "What separates the strata (R\u00B2: share of the feature's variance between them)") +

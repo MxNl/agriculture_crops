@@ -95,7 +95,8 @@ follow.
 - R² against the scale (`site_models_r2_scales.png`): the R² of the
   points and of hexagons of `site_model_r2_hex_km2` (25, 100, 400 km²),
   overall and per fold, and the calibration of the 100 km² hexagons. The
-  strata weight each crop's model by its hexagon R² (ADR 24).
+  result checks warn below 0.3 at 100 km² (ADR 27); the strata weighted
+  each crop's model by this R² (ADR 24) until ADR 28.
 - Plots: importance per crop and property (share of the crop's total, both
   models), and the GAM response curves of each crop's four most important
   numeric properties.
@@ -133,8 +134,8 @@ follow.
     barley, forage, other winter cereals, potatoes and vegetables 0.17–0.27
     / 0.25–0.41 / 0.35–0.53, the forest 0.05–0.19 higher. The models of the
     first four describe the crop shares of regions well, sugar beet
-    moderately, the others weakly; the strata therefore weight the crops'
-    importances by this R² (ADR 24).
+    moderately, the others weakly; the strata therefore weighted the crops'
+    importances by this R² (ADR 24; dropped in ADR 28).
   - Blocks of 100 km instead of 50 km: R² of the points unchanged for
     winter wheat and barley (0.31, 0.05), lower for sugar beet (0.18 to
     0.13), potatoes (0.09 to 0.04) and vegetables (0.04 to 0.00): their

@@ -92,7 +92,8 @@ strata_scorecard <- function(site_table, model_data, site_strata, scenarios, def
       site = mean(between_share(h[predictors], h$stratum, h$base)),
       crops = mean(between_share(h[str_c("crop_", crops)], h$stratum, h$base)),
       pesticides = if ("pesticide_load" %in% names(h)) {
-        between_share(h["pesticide_load"], h$stratum, h$base)
+        # mean() drops the name, which c() would otherwise prefix to it
+        mean(between_share(h["pesticide_load"], h$stratum, h$base))
       } else NA_real_,
       stability = mean(arrow::read_parquet(path("stability"))$jaccard),
       connectedness = strata_connectedness(h$hex, h$stratum, hex_sf)
@@ -137,7 +138,9 @@ strata_scorecard <- function(site_table, model_data, site_strata, scenarios, def
         "Captured: the share of the differences between the hexagons (variance) that lies ",
         "between the strata, for the site properties (the model predictors, each counting ",
         "equally), the crop mix (the modelled crops, each equally)",
-        if (length(load_cols) > 0) " and the pesticide load" else "",
+        if (length(load_cols) > 0) {
+          " and the pesticide load (the scenario pesticides clusters on it, so it leads there by design)"
+        } else "",
         ". Stability: mean Jaccard index of the strata in ", definitions$site_strata_bootstrap,
         " bootstrap reclusterings (> 0.75 stable, < 0.5 dissolved). Connectedness: the share ",
         "of neighbouring hexagons in the same stratum. Highlighted: the best scenario per ",

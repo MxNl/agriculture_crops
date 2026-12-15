@@ -325,8 +325,7 @@ plot_model_diagnostics <- function(model_files, model_data, variables, definitio
         "farm's rotation and decisions no site property can predict; summed to hexagons, this ",
         "noise averages out and the R\u00B2 shows how well the models reproduce the crop share ",
         "of a region, the scale of the strata (hexagons of {definitions$site_strata_hex_km2} ",
-        "km\u00B2). The strata weight each crop's model by this R\u00B2 at their hexagon ",
-        "size. The DLR map's own errors (map F1 per crop, in the importance chart) also limit the achievable R\u00B2."
+        "km\u00B2); the result checks warn below {definitions$checks$model_hex_r2_min} at this size. The DLR map's own errors (map F1 per crop, in the importance chart) also limit the achievable R\u00B2."
       ),
       caption = caption_models,
       theme = theme_charts()
