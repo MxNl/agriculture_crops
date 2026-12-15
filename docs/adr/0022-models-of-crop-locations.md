@@ -19,7 +19,8 @@ follow.
   `site_model_n` (200,000) arable points.
 - Predictors: one numeric property per group of properties correlated by
   |Spearman r| ≥ `site_model_redundancy_r` (0.6; the most distinctive of
-  the group), the categorical properties (classes < 1 % as
+  the group; the groups as a tree in
+  `plots/06_site_profiles/site_property_groups.png`), the categorical properties (classes < 1 % as
   "other", missing values as "missing"; numeric gaps filled with the
   median). Of two nearly identical categorical properties (Cramér's V ≥
   0.8, e.g. rock consolidation and aquifer type) only the one with more

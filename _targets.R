@@ -419,6 +419,12 @@ list(
     format = "file"
   ),
   tar_target(
+    plots_property_groups,
+    plot_property_groups(site_table, site_importance, model_data, site_registry, definitions,
+                         legend_file),
+    format = "file"
+  ),
+  tar_target(
     plots_site_profiles,
     plot_site_profiles(site_profiles, site_registry, category_labels, definitions, legend_file),
     format = "file"

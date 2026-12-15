@@ -2,7 +2,8 @@
 
 - Status: accepted
 - Date: 2026-12-01
-- Code: `R/site_overview.R`, `R/plot_site_overview.R`, `R/site_residuals.R`, `R/site_bivariate.R`
+- Code: `R/site_overview.R`, `R/plot_site_overview.R`, `R/plot_property_groups.R`,
+  `R/site_residuals.R`, `R/site_bivariate.R`
 
 ## Context
 
@@ -27,7 +28,10 @@ days). The findings also need maps.
   meaning.)
 - Redundancy: numeric properties correlated by |Spearman r| ≥
   `site_redundancy_r` (0.8) form a group (complete linkage); per crop only
-  the most distinctive property of a group is ranked.
+  the most distinctive property of a group is ranked. The groups as trees
+  (`plots/06_site_profiles/site_property_groups.png`, `R/plot_property_groups.R`):
+  left the overview groups, right the stricter groups of the model
+  predictors (ADR 22), the property that stands for each group in bold.
 - Rank grid (`plots/06_site_profiles/site_rank_grid.png`): crops × ranks 1 to `site_rank_n`
   (8), each cell the property with direction (↑/↓ or the most
   over-represented class), its importance, coloured by theme (soil, terrain,

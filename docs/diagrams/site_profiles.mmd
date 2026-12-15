@@ -54,6 +54,8 @@ flowchart TB
     o3(["Site regions"]):::out
     types("100 site types: expected crop share per 100 km² hexagon"):::step
     o4(["Residual and bivariate maps"]):::out
+    o5(["Tree of the property groups, overview and model predictors"]):::out
+    group --> o5
     group --> importance --> o2
     group --> regions --> o3
     group --> types --> o4

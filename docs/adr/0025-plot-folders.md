@@ -23,7 +23,7 @@ analysis, from the crops to the strata:
 | `03_specialty_regions` | specialty crop regions |
 | `04_field_sizes` | field sizes |
 | `05_site_data` | the site layers |
-| `06_site_profiles` | site profiles of the crops, rank grid, niches, shapes |
+| `06_site_profiles` | site profiles of the crops, rank grid, niches, shapes, property groups |
 | `07_site_maps` | site regions, residuals, bivariate maps |
 | `08_site_models` | GAM and random-forest models |
 | `09_strata` | strata, their choice of k, structure, comparisons, sensitivity, pesticide load |

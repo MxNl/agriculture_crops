@@ -28,9 +28,12 @@
 #
 # - results/site_importance.parquet: crop x property, importance, direction
 # - results/site_variable_groups.parquet: property, group, representative
-# - results/site_regions.parquet: point, region
-# - results/site_region_profiles.parquet: region x property, mean score
-# - results/site_region_crops.parquet: region x crop, selection ratio
+# - results/site_regions_k<k>.parquet: point, x, y, region (per k of
+#   site_regions_k)
+# - results/site_region_profiles_k<k>.parquet: region x property, mean score
+# - results/site_region_crops_k<k>.parquet: region x crop, selection ratio
+# - results/site_region_diagnostics.parquet: silhouette and explained
+#   variance per k of site_regions_k_range
 
 # total variation distance of two distributions given as shares
 variation_distance <- function(p, q) sum(abs(p - q), na.rm = TRUE) / 2
@@ -69,9 +72,9 @@ overview_variables <- function(table, variables) {
     filter(map_lgl(name, \(n) mean(!is.na(table[[n]])) >= 0.5))
 }
 
-# groups of strongly correlated numeric properties
-variable_groups <- function(table, variables, r_min, seed) {
-  numeric <- variables |> filter(type == "numeric") |> pull(name)
+# Spearman correlation of numeric properties on a subsample of the points
+# (also drawn in plots/06_site_profiles/site_property_groups.png)
+variable_correlation <- function(table, numeric, seed) {
   set.seed(seed)
   rows <- sample(nrow(table), min(nrow(table), 2e5))
   ranks <- map(numeric, \(n) rank(table[[n]][rows], na.last = "keep")) |>
@@ -79,7 +82,18 @@ variable_groups <- function(table, variables, r_min, seed) {
     as_tibble()
   r <- cor(ranks, use = "pairwise.complete.obs")
   r[is.na(r)] <- 0
-  group <- cutree(hclust(as.dist(1 - abs(r)), method = "complete"), h = 1 - r_min)
+  r
+}
+
+# tree of the numeric properties: complete linkage on 1 - |r|, so every
+# pair in a group cut at 1 - r_min correlates by at least r_min
+variable_tree <- function(r) hclust(as.dist(1 - abs(r)), method = "complete")
+
+# groups of strongly correlated numeric properties
+variable_groups <- function(table, variables, r_min, seed) {
+  numeric <- variables |> filter(type == "numeric") |> pull(name)
+  r <- variable_correlation(table, numeric, seed)
+  group <- cutree(variable_tree(r), h = 1 - r_min)
   bind_rows(
     tibble(variable = numeric, group = str_c("g", group[numeric])),
     # categorical properties: each its own group
