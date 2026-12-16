@@ -54,6 +54,37 @@ strata_connectedness <- function(hex, stratum, hex_sf) {
   mean(s[as.character(pairs$a)] == s[as.character(pairs$b)])
 }
 
+# the yardsticks of the scorecard for the arable points of a site table
+# (also R/site_selection.R): the model predictors as normal scores of their
+# ranks (as in the strata) and the shares of the modelled crops; per hexagon
+# (of hex_km2, only those in keep) the mean scores and the square root of
+# the crop shares, as in the strata. Returns the predictors, crops, the
+# arable points (arable, base, hex), the points (hex, base, scores, crop
+# weights) and the hexagons
+strata_yardsticks <- function(table, model_data, states, hex_km2, keep) {
+  weights <- site_weights(table)
+  arable <- weights$base > 0
+  base <- weights$base[arable]
+  predictors <- unique(arrow::read_parquet(model_data[2])$representative)
+  crops <- str_remove(names(arrow::open_dataset(model_data[1]))[
+    str_starts(names(arrow::open_dataset(model_data[1])), "crop_")
+  ], "crop_")
+  hex <- point_hexagons(table[arable, ], states, hex_km2)
+  scores <- map(set_names(predictors), \(n) {
+    x <- table[[n]][arable]
+    replace_na(qnorm((rank(x, na.last = "keep") - 0.5) / sum(!is.na(x))), 0)
+  })
+  crop_cols <- map(set_names(crops, str_c("crop_", crops)), \(v) weights$crops[[v]][arable])
+  points <- bind_cols(tibble(hex = hex, base = base), as_tibble(scores), as_tibble(crop_cols))
+  hexagons <- points |>
+    filter(hex %in% keep) |>
+    summarise(across(all_of(predictors), \(x) weighted.mean(x, base)),
+              across(starts_with("crop_"), \(x) sqrt(sum(x) / sum(base))),
+              base = sum(base), .by = hex)
+  list(predictors = predictors, crops = crops, arable = arable, base = base, hex = hex,
+       points = points, hexagons = hexagons)
+}
+
 strata_scorecard <- function(site_table, model_data, site_strata, scenarios, definitions,
                              legend_file, states, region_files = NULL,
                              site_regions = character(0)) {
@@ -65,25 +96,14 @@ strata_scorecard <- function(site_table, model_data, site_strata, scenarios, def
   # the yardsticks per hexagon: site properties (normal scores of the ranks,
   # as in the strata), crop shares (square root), pesticide load
   table <- arrow::read_parquet(site_table)
-  weights <- site_weights(table)
-  arable <- weights$base > 0
-  base <- weights$base[arable]
-  predictors <- unique(arrow::read_parquet(model_data[2])$representative)
-  crops <- str_remove(names(arrow::open_dataset(model_data[1]))[
-    str_starts(names(arrow::open_dataset(model_data[1])), "crop_")
-  ], "crop_")
-  hex <- point_hexagons(table[arable, ], states, definitions$site_strata_hex_km2)
-  scores <- map(set_names(predictors), \(n) {
-    x <- table[[n]][arable]
-    replace_na(qnorm((rank(x, na.last = "keep") - 0.5) / sum(!is.na(x))), 0)
-  })
-  crop_cols <- map(set_names(crops, str_c("crop_", crops)), \(v) weights$crops[[v]][arable])
-  yardsticks <- bind_cols(tibble(hex = hex, base = base), as_tibble(scores),
-                          as_tibble(crop_cols)) |>
-    filter(hex %in% hexagons$hex) |>
-    summarise(across(all_of(predictors), \(x) weighted.mean(x, base)),
-              across(starts_with("crop_"), \(x) sqrt(sum(x) / sum(base))),
-              base = sum(base), .by = hex)
+  ys <- strata_yardsticks(table, model_data, states, definitions$site_strata_hex_km2,
+                          hexagons$hex)
+  predictors <- ys$predictors
+  crops <- ys$crops
+  arable <- ys$arable
+  base <- ys$base
+  hex <- ys$hex
+  yardsticks <- ys$hexagons
   load_cols <- names(hexagons)[str_starts(names(hexagons), "load_")]
   if (length(load_cols) > 0) {
     load <- hexagons |>

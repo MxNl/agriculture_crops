@@ -71,9 +71,10 @@ flowchart TB
     chosen{{"Chosen scenario (site_selection_scenario), also the base of the sensitivity"}}:::rule
     merge("<b>Merge · ADR 30, 31</b><br>The stratum with the least of its arable land in the consensus core joins its neighbour in the tree (Ward); stability and agreement recomputed, until each stratum has ≥ 50 % in its core"):::step
     cand("Candidates: the 5 hexagons of each final stratum's core closest to its centre"):::step
-    o4(["Merge steps and final strata with the candidates (plots/10_site_selection)"]):::out
+    rep("Representativeness: area, site profile and crop mix of the final strata; variance captured; typical sites against Germany and random sites"):::step
+    o4(["Merge steps, final strata with the candidates, profiles and representativeness (plots/10_site_selection)"]):::out
     d11[("D11 · Final strata and candidate sites")]:::data
-    chosen --> merge --> cand --> o4
+    chosen --> merge --> cand --> rep --> o4
     cand --> d11
   end
 

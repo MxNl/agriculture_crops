@@ -31,8 +31,9 @@
 #
 # - results/selection/selection_strata.csv: scenario, final stratum, its
 #   strata (members), name (of its largest member), colour, share of the
-#   arable land, hexagons, stability (Jaccard index), share in the consensus
-#   core, typical hexagon of the whole stratum (medoid_hex)
+#   arable land, hexagons and their area (km2), stability (Jaccard index),
+#   share in the consensus core, typical hexagon of the whole stratum
+#   (medoid_hex)
 # - results/selection/selection_merges.csv: step, the stratum merged (its
 #   members and core share), the neighbour it joined (members, core share),
 #   increase of the within-stratum variance
@@ -44,6 +45,30 @@
 # - results/selection/selection_candidates.csv: final stratum, rank,
 #   hexagon, distance to the centre (in units of the stratum's mean
 #   distance), stability, agreement, longitude, latitude, state
+#
+# 3. Representativeness (target selection_representativeness;
+#    compute_selection_representativeness()): what the final strata stand
+#    for and how well they and their typical sites represent the arable land
+#    of Germany, with the yardsticks of the scorecard (strata_yardsticks(),
+#    R/strata_scorecard.R: the model predictors as normal scores, the
+#    modelled crops)
+#    - results/selection/selection_profiles.csv: final stratum x site
+#      property: median (in the unit of the property) and mean normal score
+#      (0: the German median, +-1: about one standard deviation above or
+#      below), with the median of Germany; final stratum x crop: share of
+#      the arable years and its ratio to the German share
+#    - results/selection/selection_capture.csv: the share of the
+#      differences between the hexagons (variance) in the site properties
+#      and in the crop mix that lies between the strata, for the strata of
+#      the scenario, the final strata and a geographic baseline with the
+#      number of final strata (k-means on the hexagon centres), as in the
+#      scorecard
+#    - results/selection/selection_sites.csv: per site property and crop:
+#      the German mean (of the hexagons, by arable land), the estimate from
+#      the typical sites (rank 1), each weighted by the arable share of its
+#      stratum, their difference in standard deviations of the hexagons, and
+#      the mean absolute difference of as many sites drawn at random
+#      (site_selection$random_sites draws, by arable land)
 
 selection_caption <- str_c(
   "Data: DLR CropTypes v2.1 (Asam et al. 2022; Gessner et al. 2025), BGR, SoilGrids 2.0 ",
@@ -187,6 +212,7 @@ compute_site_selection <- function(site_strata, scenarios, strata_sensitivity, d
       scenario = scenario_name, selection_stratum, members = map_chr(group, members),
       name = names_scenario$name[largest], colour = str_to_upper(colours[largest]),
       arable_share = round(base / sum(base), 3), hexagons,
+      area_km2 = hexagons * definitions$site_strata_hex_km2,
       stability = round(jaccard, 3), core_share = round(core_share, 3), medoid_hex
     )
 
@@ -235,8 +261,8 @@ compute_site_selection <- function(site_strata, scenarios, strata_sensitivity, d
   out
 }
 
-plot_site_selection <- function(site_selection, site_strata, scenarios, variables, definitions,
-                                legend_file, states) {
+plot_site_selection <- function(site_selection, representativeness, site_strata, scenarios,
+                                variables, definitions, legend_file, states) {
   use_context(definitions, legend_file, states)
   start_plot_log()
   strata <- read_csv(site_selection[1], show_col_types = FALSE)
@@ -388,5 +414,289 @@ plot_site_selection <- function(site_selection, site_strata, scenarios, variable
     )
   save_plot(str_glue("plots/10_site_selection/selection-strata_{scenario_name}.png"),
             plot_final, width = 18, height = 11, dpi = 300, bg = "white")
+
+  # 3. what the final strata stand for, and how well they represent Germany
+  plot_selection_representativeness(site_selection, representativeness, variables, definitions,
+                                    scenario_name)
   logged_plots()
+}
+
+# weighted median of x (NA dropped)
+weighted_median <- function(x, w) {
+  keep <- !is.na(x) & !is.na(w)
+  x <- x[keep]
+  w <- w[keep]
+  o <- order(x)
+  x[o][which(cumsum(w[o]) >= sum(w) / 2)[1]]
+}
+
+compute_selection_representativeness <- function(site_selection, site_table, model_data,
+                                                 definitions, legend_file, states, variables) {
+  use_context(definitions, legend_file, states)
+  final <- read_csv(site_selection[1], show_col_types = FALSE)
+  hexagons <- arrow::read_parquet(site_selection[4])
+  candidates <- read_csv(site_selection[5], show_col_types = FALSE)
+  table <- arrow::read_parquet(site_table)
+  ys <- strata_yardsticks(table, model_data, states, definitions$site_strata_hex_km2,
+                          hexagons$hex)
+  predictors <- ys$predictors
+  crop_cols <- str_c("crop_", ys$crops)
+  crop_names <- legend$class[match(as.integer(ys$crops), legend$value)]
+  short <- \(n) coalesce(variables$short[match(n, variables$name)], n)
+  numeric_vars <- variables$name[variables$type == "numeric"]
+
+  # the arable points of the hexagons of the selection, with their final
+  # stratum and the values of the properties in their units
+  points <- ys$points |>
+    mutate(row = which(ys$arable)) |>
+    filter(hex %in% hexagons$hex) |>
+    mutate(selection_stratum = hexagons$selection_stratum[match(hex, hexagons$hex)])
+  values <- table[points$row, predictors]
+
+  # 1. profiles: median (unit) and mean normal score of each property, crop
+  # shares and their ratio to Germany
+  site_profiles <- map(predictors, \(n) {
+    v <- values[[n]]
+    tibble(selection_stratum = points$selection_stratum, v = v, score = points[[n]],
+           w = points$base) |>
+      summarise(median = if (n %in% numeric_vars) weighted_median(v, w) else NA_real_,
+                score = weighted.mean(score, w), .by = selection_stratum) |>
+      mutate(kind = "site", variable = n, label = short(n),
+             germany = if (n %in% numeric_vars) weighted_median(v, points$base) else NA_real_)
+  }) |>
+    list_rbind()
+  crop_profiles <- points |>
+    select(selection_stratum, base, all_of(crop_cols)) |>
+    pivot_longer(all_of(crop_cols), names_to = "variable", values_to = "years") |>
+    summarise(years = sum(years), base = sum(base), .by = c(selection_stratum, variable)) |>
+    mutate(share = years / base,
+           germany = sum(years) / sum(base), .by = variable) |>
+    mutate(ratio = share / germany, kind = "crop",
+           label = crop_names[match(variable, crop_cols)])
+  profiles <- bind_rows(
+    site_profiles |> transmute(selection_stratum, kind, variable, label, median, score,
+                               germany_median = germany),
+    crop_profiles |> transmute(selection_stratum, kind, variable, label, share, ratio,
+                               germany_share = germany)
+  ) |>
+    arrange(kind, variable, selection_stratum)
+
+  # 2. captured: the share of the variance between the strata (as in the
+  # scorecard), for the strata of the scenario, the final strata and a
+  # geographic baseline with the k of the final strata
+  h <- ys$hexagons |>
+    inner_join(hexagons |> select(hex, stratum, selection_stratum), by = "hex")
+  hex_sf <- site_hexagons(states, definitions$site_strata_hex_km2) |>
+    filter(hex %in% h$hex)
+  centres <- st_coordinates(st_centroid(st_geometry(hex_sf)))
+  set.seed(definitions$site_sample_seed)
+  k_final <- n_distinct(h$selection_stratum)
+  geographic <- kmeans(centres[match(h$hex, hex_sf$hex), ], k_final, nstart = 20,
+                       iter.max = 100)$cluster
+  capture <- \(partition, g) tibble(
+    partition = partition, k = n_distinct(g),
+    measure = c("site", "crops"),
+    value = c(mean(between_share(h[predictors], g, h$base)),
+              mean(between_share(h[crop_cols], g, h$base)))
+  )
+  scenario_name <- final$scenario[1]
+  captured <- bind_rows(
+    capture(str_c("strata of ", scenario_name), h$stratum),
+    capture("final strata", h$selection_stratum),
+    capture("geographic baseline", geographic)
+  )
+
+  # 3. the typical sites (rank 1) against Germany, and as many random sites
+  hv <- h |> mutate(across(all_of(crop_cols), \(x) x^2))
+  columns <- c(predictors, crop_cols)
+  germany <- map_dbl(columns, \(n) weighted.mean(hv[[n]], hv$base))
+  spread <- map_dbl(columns, \(n) sqrt(sum(hv$base * (hv[[n]] - weighted.mean(hv[[n]], hv$base))^2) /
+                                         sum(hv$base)))
+  typical <- candidates |>
+    filter(rank == 1) |>
+    left_join(final |> select(selection_stratum, arable_share), by = "selection_stratum")
+  rows_typical <- match(typical$hex, hv$hex)
+  estimate <- map_dbl(columns, \(n) sum(typical$arable_share * hv[[n]][rows_typical]) /
+                       sum(typical$arable_share))
+  set.seed(definitions$site_sample_seed)
+  n_random <- definitions$site_selection$random_sites %||% 200
+  random <- map(seq_len(n_random), \(i) {
+    rows <- sample(nrow(hv), nrow(typical), prob = hv$base)
+    abs(map_dbl(columns, \(n) mean(hv[[n]][rows])) - germany) / spread
+  }) |>
+    do.call(what = rbind)
+  sites <- tibble(
+    kind = if_else(columns %in% predictors, "site", "crop"), variable = columns,
+    label = if_else(columns %in% predictors, short(columns),
+                    crop_names[match(columns, crop_cols)]),
+    germany = germany, typical_sites = estimate,
+    difference_sd = (estimate - germany) / spread,
+    random_abs_difference_sd = colMeans(random)
+  )
+
+  dir.create("results/selection", showWarnings = FALSE, recursive = TRUE)
+  out <- file.path("results/selection", c("selection_profiles.csv", "selection_capture.csv",
+                                          "selection_sites.csv"))
+  write_csv(profiles |> mutate(across(where(is.double), \(x) signif(x, 4))), out[1], na = "")
+  write_csv(captured |> mutate(value = round(value, 3)), out[2], na = "")
+  write_csv(sites |> mutate(across(where(is.double), \(x) signif(x, 4))), out[3], na = "")
+  out
+}
+
+# the plots of the representativeness (called by plot_site_selection())
+plot_selection_representativeness <- function(site_selection, representativeness, variables,
+                                              definitions, scenario_name) {
+  final <- read_csv(site_selection[1], show_col_types = FALSE)
+  profiles <- read_csv(representativeness[1], show_col_types = FALSE)
+  captured <- read_csv(representativeness[2], show_col_types = FALSE)
+  sites <- read_csv(representativeness[3], show_col_types = FALSE)
+  percent <- scales::label_percent(accuracy = 1)
+  colours <- set_names(final$colour, final$selection_stratum)
+  column_label <- str_c("{", final$colour, " \u25A0} **", final$selection_stratum, "**")
+  x_scale <- scale_x_discrete(labels = set_names(column_label, final$selection_stratum),
+                              position = "top")
+  x_marquee <- marquee::element_marquee(hjust = 0.5, style = marquee::classic_style(
+    align = "center", margin = marquee::trbl(0)
+  ))
+  # values in their unit: three significant digits, thousands separated
+  number <- \(x) if_else(is.na(x), "", format(signif(x, 3), big.mark = ",", scientific = FALSE,
+                                               trim = TRUE, drop0trailing = TRUE))
+
+  # 1. what the final strata stand for: area, site properties, crops
+  area <- final |>
+    ggplot(aes(selection_stratum, arable_share)) +
+    geom_col(aes(fill = colour), width = 0.7) +
+    geom_text(aes(label = str_c(percent(arable_share), "\n",
+                                scales::label_comma()(area_km2), " km\u00B2")),
+              vjust = -0.2, size = 2.9, lineheight = 0.9, colour = "grey20") +
+    scale_fill_identity() +
+    x_scale +
+    scale_y_continuous(labels = scales::label_percent(), limits = c(0, max(final$arable_share) * 1.45),
+                       expand = expansion(0)) +
+    labs(x = NULL, y = NULL,
+         title = "Area: share of the arable land (and area of the hexagons)") +
+    theme_charts() +
+    theme(axis.text.x.top = x_marquee, panel.grid.major.x = element_blank(),
+          plot.title = element_text(size = rel(0.9)))
+  site <- profiles |>
+    filter(kind == "site") |>
+    left_join(variables |> select(variable = name, group), by = "variable") |>
+    mutate(spread = sd(score), .by = variable) |>
+    arrange(group, spread) |>
+    mutate(row = fct_inorder(str_c(label, if_else(is.na(germany_median), "",
+                                                  str_c(" (", number(germany_median), ")")))))
+  limit <- max(2, max(abs(site$score)))
+  plot_site <- site |>
+    ggplot(aes(selection_stratum, row, fill = pmax(pmin(score, 1.5), -1.5))) +
+    geom_tile(colour = "white", linewidth = 0.5) +
+    geom_text(aes(label = number(median), colour = abs(score) > 1), size = 2.7,
+              show.legend = FALSE) +
+    scale_colour_manual(values = c(`TRUE` = "white", `FALSE` = "grey15")) +
+    scico::scale_fill_scico(palette = "vik", limits = c(-1.5, 1.5), name = "Mean normal score\n(0 = German median)",
+                            breaks = c(-1.5, -0.75, 0, 0.75, 1.5),
+                            labels = c("\u2264 \u22121.5", "\u22120.75", "0", "0.75", "\u2265 1.5")) +
+    x_scale +
+    facet_grid(group ~ ., scales = "free_y", space = "free_y", switch = "y") +
+    labs(x = NULL, y = NULL,
+         title = "Site: median of each property (in brackets: Germany); colour: above or below the German median") +
+    theme_charts() +
+    theme(axis.text.x.top = x_marquee, panel.grid = element_blank(),
+          strip.placement = "outside", strip.text.y.left = element_text(angle = 0, face = "bold"),
+          legend.position = "right", plot.title = element_text(size = rel(0.9)))
+  crops <- profiles |>
+    filter(kind == "crop") |>
+    mutate(row = fct_reorder(str_c(label, " (", percent(germany_share), ")"), germany_share))
+  plot_crops <- crops |>
+    ggplot(aes(selection_stratum, row, fill = pmax(pmin(log2(ratio), 2), -2))) +
+    geom_tile(colour = "white", linewidth = 0.5) +
+    geom_text(aes(label = percent(share), colour = abs(log2(ratio)) > 1.3), size = 2.7,
+              show.legend = FALSE) +
+    scale_colour_manual(values = c(`TRUE` = "white", `FALSE` = "grey15")) +
+    scico::scale_fill_scico(palette = "bam", limits = c(-2, 2), name = "Share against\nGermany",
+                            breaks = c(-2, -1, 0, 1, 2),
+                            labels = c("\u2264 \u00BC", "\u00BD", "1", "2", "\u2265 4")) +
+    x_scale +
+    labs(x = NULL, y = NULL,
+         title = "Crops: share of the arable years (in brackets: Germany); colour: more or less than in Germany") +
+    theme_charts() +
+    theme(axis.text.x.top = x_marquee, panel.grid = element_blank(), legend.position = "right",
+          plot.title = element_text(size = rel(0.9)))
+  n_site <- n_distinct(site$variable)
+  n_crop <- n_distinct(crops$variable)
+  plot_profiles <- (area / plot_site / plot_crops) +
+    plot_layout(heights = c(5, n_site + 1.5, n_crop)) +
+    plot_annotation(
+      title = str_glue("What do the final strata stand for? ({scenario_name})"),
+      subtitle = str_c(
+        "The final strata of the site selection (letters, as in the selection-strata plot), ",
+        "from the arable sample points of their hexagons. Site: the median of each model ",
+        "predictor in its unit; the colour is the mean normal score of its ranks in Germany ",
+        "(0: at the German median, \u00B11: about one standard deviation above or below), ",
+        "the scale on which the strata were formed. Crops: the share of the arable years with ",
+        "the crop; the colour is the ratio to its share in Germany."
+      ),
+      caption = selection_caption,
+      theme = theme_charts()
+    )
+  save_plot(str_glue("plots/10_site_selection/selection-profiles_{scenario_name}.png"),
+            plot_profiles, width = 7 + 1.3 * nrow(final),
+            height = 4 + 0.27 * (n_site + n_crop) + 2.2, dpi = 300, bg = "white")
+
+  # 2. how well the final strata and their typical sites represent Germany
+  plot_capture <- captured |>
+    mutate(partition = fct_inorder(str_c(partition, " (k = ", k, ")")),
+           measure = factor(measure, levels = c("site", "crops"),
+                            labels = c("Site properties", "Crop mix"))) |>
+    ggplot(aes(value, fct_rev(partition))) +
+    geom_col(aes(fill = partition), width = 0.65, show.legend = FALSE) +
+    geom_text(aes(label = scales::label_number(accuracy = 0.01)(value)), hjust = -0.2,
+              size = 3, colour = "grey20") +
+    scale_fill_manual(values = c("grey65", definitions$specialty_colour, "grey85")) +
+    scale_x_continuous(limits = c(0, max(captured$value) * 1.25), breaks = seq(0, 1, 0.25),
+                       expand = expansion(0)) +
+    facet_wrap(~measure, ncol = 1) +
+    labs(x = "Share of the differences between the hexagons captured by the strata", y = NULL,
+         title = "Captured by the strata") +
+    theme_charts() +
+    theme(panel.grid.major.y = element_blank(), plot.title = element_text(size = rel(0.9)),
+          strip.text = element_text(face = "bold", hjust = 0))
+  sites_data <- sites |>
+    mutate(kind = factor(kind, levels = c("site", "crop"),
+                         labels = c("Site properties", "Crops")),
+           label = fct_reorder(label, abs(difference_sd)))
+  plot_sites <- sites_data |>
+    ggplot(aes(y = label)) +
+    annotate("rect", xmin = -0.25, xmax = 0.25, ymin = -Inf, ymax = Inf, fill = "grey92") +
+    geom_vline(xintercept = 0, colour = "grey40") +
+    geom_segment(aes(x = -random_abs_difference_sd, xend = random_abs_difference_sd,
+                     yend = label), colour = "grey70", linewidth = 2.2, lineend = "round") +
+    geom_point(aes(x = difference_sd), size = 2.4, colour = definitions$specialty_colour) +
+    facet_grid(kind ~ ., scales = "free_y", space = "free_y") +
+    scale_x_continuous(limits = c(-1.1, 1.1) * max(1, max(abs(sites$difference_sd)),
+                                                    max(sites$random_abs_difference_sd))) +
+    labs(x = "Difference from Germany (standard deviations of the hexagons)", y = NULL,
+         title = str_glue("The {nrow(final)} typical sites, weighted by their strata, against Germany")) +
+    theme_charts() +
+    theme(panel.grid.major.y = element_blank(), plot.title = element_text(size = rel(0.9)),
+          strip.text.y = element_text(face = "bold", angle = 0, hjust = 0))
+  plot_represent <- (plot_capture | plot_sites) +
+    plot_layout(widths = c(1, 1.3)) +
+    plot_annotation(
+      title = str_glue("How well do the final strata and their sites represent the arable land of Germany? ({scenario_name})"),
+      subtitle = str_glue(
+        "Left: the share of the differences between the hexagons (variance) in the site properties and the crop ",
+        "mix that lies between the strata, as in the scorecard; the merges cost what the strata of the scenario ",
+        "captured beyond the final strata; geographic baseline: as many compact regions (k-means on the ",
+        "coordinates). Right: the mean of each property (normal scores) and crop share over the typical sites ",
+        "(rank 1 of the candidates), each weighted by the arable share of its stratum, against the mean of ",
+        "Germany (dot); grey bar: the mean absolute difference of as many hexagons drawn at random by arable ",
+        "land ({definitions$site_selection$random_sites %||% 200} draws); shaded: within a quarter of a ",
+        "standard deviation."
+      ),
+      caption = selection_caption,
+      theme = theme_charts()
+    )
+  save_plot(str_glue("plots/10_site_selection/selection-representativeness_{scenario_name}.png"),
+            plot_represent, width = 16, height = 3.5 + 0.24 * nrow(sites), dpi = 300,
+            bg = "white")
 }

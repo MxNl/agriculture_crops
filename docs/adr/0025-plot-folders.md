@@ -41,7 +41,8 @@ the name), so the figures of one kind sort together:
 `sensitivity_<base scenario>.png`, `strata-consensus_<base scenario>.png`,
 `pesticide-intensity.png`, `strata-scorecard.png`; the same in
 `10_site_selection`: `selection-merges_<scenario>.png`,
-`selection-strata_<scenario>.png`.
+`selection-strata_<scenario>.png`, `selection-profiles_<scenario>.png`,
+`selection-representativeness_<scenario>.png`.
 
 ## Consequences
 

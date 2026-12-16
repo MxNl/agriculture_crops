@@ -342,7 +342,8 @@ list(
   ),
   # field sites of the chosen scenario (R/site_selection.R; ADR 30, 31): its
   # strata merged until each has enough of its arable land in the consensus
-  # core, and candidate hexagons per stratum
+  # core, candidate hexagons per stratum, and how well the final strata and
+  # their typical sites represent the arable land
   tar_target(settings_site_selection, pick_settings(definitions, c(
     "site_selection_scenario", "site_selection", "site_strata_sensitivity",
     "site_strata_bootstrap", "site_sample_seed", "site_strata_hex_km2"
@@ -354,9 +355,16 @@ list(
     format = "file"
   ),
   tar_target(
+    selection_representativeness,
+    compute_selection_representativeness(site_selection, site_table, model_data,
+                                         settings_site_selection, legend_file, states,
+                                         site_registry),
+    format = "file"
+  ),
+  tar_target(
     plots_site_selection,
-    plot_site_selection(site_selection, site_strata, strata_scenarios, site_registry,
-                        definitions, legend_file, states),
+    plot_site_selection(site_selection, selection_representativeness, site_strata,
+                        strata_scenarios, site_registry, definitions, legend_file, states),
     format = "file"
   ),
   # the strata of all scenarios for the interactive map of the Quarto report

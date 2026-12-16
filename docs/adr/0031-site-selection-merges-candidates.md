@@ -2,12 +2,14 @@
 
 - Status: accepted
 - Date: 2026-12-16
-- Code: `R/site_selection.R` (targets `site_selection`,
+- Code: `R/site_selection.R` (targets `site_selection`, `selection_representativeness`,
   `plots_site_selection`), `strata_bootstrap()` and `bootstrap_stability()`
   in `R/site_strata.R`, `sensitivity_overlap.parquet` in
   `R/site_strata_sensitivity.R`, the selection checks in
-  `R/result_checks.R`; `site_selection_scenario`, `site_selection$core_min`,
-  `site_selection$candidates`, `checks$selection_merged_share` in
+  `R/result_checks.R`, `strata_yardsticks()` in `R/strata_scorecard.R`;
+  `site_selection_scenario`, `site_selection$core_min`,
+  `site_selection$candidates`, `site_selection$random_sites`,
+  `checks$selection_merged_share` in
   `definitions.yml`
 
 ## Context
@@ -58,6 +60,19 @@ must follow whichever scenario is chosen.
   (5) hexagons of its core closest to its centre in the feature space;
   rank 1 is the typical hexagon of the core. With the position (centre of
   the hexagon in WGS 84) and the state.
+- **Representativeness** of the final strata, with the yardsticks of the
+  scorecard (`strata_yardsticks()`, shared with it):
+  - what each final stratum stands for: its area (share of the arable
+    land, area of its hexagons), the median of each site property in its
+    unit with the mean normal score (0: German median), and its crop
+    shares against Germany;
+  - how much of the site and crop differences between the hexagons the
+    final strata capture, against the strata of the scenario before the
+    merges and a geographic baseline with the same k;
+  - how well the typical sites (rank 1), weighted by the arable share of
+    their strata, reproduce the German mean of each site property and crop
+    share, against as many hexagons drawn at random
+    (`site_selection$random_sites`, 200 draws).
 - Outputs in `results/selection/`, plots in `plots/10_site_selection/`
   (merge steps; final strata with their core and candidates). The result
   checks test the final strata (core share, stability) and warn when more
@@ -79,6 +94,20 @@ method variants):
   is a stratum without a stable inner boundary for the methods, not
   necessarily a homogeneous one; for a proportional allocation it gets
   more than one site, which its candidates (spread over the core) allow.
+- The merges cost representativeness: on the sample the strata of the
+  scenario (k = 9) capture 0.43 of the site and 0.41 of the crop
+  differences between the hexagons, the five final strata 0.26 and 0.32,
+  against 0.27 and 0.14 for five compact regions. For the crop mix the
+  final strata stay well above the geographic baseline, for the site
+  properties they fall to it: what the merged strata kept apart were
+  mainly site differences that the method variants do not reproduce. The
+  typical sites, weighted by their strata, reproduce the German mean of
+  most properties and crops within a quarter of a standard deviation
+  (random sites: about a third on average), but not the terrain position
+  (−0.88) and the CEC (−0.55) on the sample: with one site per stratum,
+  a large merged stratum is represented by a single hexagon. A choice
+  between robustness (merging) and representativeness (more strata, or
+  more sites in large strata) remains, and the plots show both.
 - Strata are only merged, never split or reclustered, so the final strata
   remain unions of the scenario's strata, and their profiles and crop mixes
   can be read from those of their members.
