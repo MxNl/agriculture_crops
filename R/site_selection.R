@@ -281,8 +281,11 @@ plot_site_selection <- function(site_selection, representativeness, site_strata,
   )
   percent <- scales::label_percent(accuracy = 1)
 
-  # 1. the merges: the core share of each stratum before each step, the
-  # stratum merged and its neighbour marked
+  # 1. the merges: the core share of each stratum before each step. Every
+  # panel has a row per stratum of the scenario, so the number of rows stays
+  # and the merged strata leave rows empty; the bar of a merged stratum sits
+  # in the row of its first member. The stratum merged in a step and the one
+  # it joins in full colour, an arrow from the one to the other
   member_first <- \(m) as.integer(str_extract(m, "^[0-9]+"))
   # colour of a stratum of a step: that of its largest member
   member_largest <- \(m) map_int(str_split(m, " [+] "), \(s) {
@@ -290,6 +293,7 @@ plot_site_selection <- function(site_selection, representativeness, site_strata,
     s[which.max(names_scenario$base[s])]
   })
   n_steps <- max(steps$step)
+  k_scenario <- nrow(names_scenario)
   step_titles <- c(
     if (nrow(merges) > 0) {
       str_glue("Step {merges$step}: {merges$stratum} ({percent(merges$core_share)}) ",
@@ -297,34 +301,64 @@ plot_site_selection <- function(site_selection, representativeness, site_strata,
     },
     str_glue("Final strata (each \u2265 {percent(core_min)})")
   )
-  plot_steps_data <- steps |>
+  row_levels <- as.character(rev(seq_len(k_scenario)))
+  steps_data <- steps |>
     left_join(merges |> select(step, merged = stratum, into), by = "step") |>
     mutate(
-      role = case_when(members == merged ~ "merged", members == into ~ "neighbour",
-                       .default = "other"),
+      role = case_when(step == n_steps ~ "final", members == merged ~ "merged",
+                       members == into ~ "into", .default = "other"),
       colour = colours[member_largest(members)],
+      fill = if_else(role == "other", mix_colours(colour, "#FFFFFF", 0.7), colour),
       title = factor(step_titles[step], levels = step_titles),
-      # the final strata with their letters
+      row = factor(member_first(members), levels = row_levels),
       letter = if_else(step == n_steps, strata$selection_stratum[match(members, strata$members)],
                        NA_character_),
-      axis = str_c("{", colour, " \u25A0} ", if_else(is.na(letter), members,
-                                                    str_c("**", letter, "** (", members, ")")))
-    ) |>
-    mutate(axis = fct_reorder(axis, -member_first(members)))
-  plot_steps <- plot_steps_data |>
-    ggplot(aes(core_share, axis)) +
-    geom_col(aes(fill = colour, colour = role, linewidth = role), width = 0.7) +
+      label = str_c(
+        if_else(is.na(letter), "", str_c("**", letter, "** ")),
+        if_else(str_detect(members, "[+]"), str_c(members, " \u00B7 "), ""),
+        percent(core_share)
+      )
+    )
+  # the rows of the strata merged into another: "in 4 + 9"
+  absorbed <- steps |>
+    mutate(member = str_split(members, " [+] ")) |>
+    unnest(member) |>
+    mutate(member = as.integer(member)) |>
+    filter(member != member_first(members)) |>
+    transmute(step, title = factor(step_titles[step], levels = step_titles),
+              row = factor(member, levels = row_levels), label = str_c("in ", members))
+  # the arrow right of the labels of both strata (label width estimated from
+  # its characters)
+  label_end <- steps_data |>
+    transmute(step, members,
+              end = core_share + 0.015 + 0.0105 * nchar(str_remove_all(label, "[*]")))
+  arrows <- merges |>
+    left_join(label_end |> select(step, stratum = members, end_from = end),
+              by = c("step", "stratum")) |>
+    left_join(label_end |> select(step, into = members, end_to = end), by = c("step", "into")) |>
+    transmute(title = factor(step_titles[step], levels = step_titles),
+              from = factor(member_first(stratum), levels = row_levels),
+              to = factor(member_first(into), levels = row_levels),
+              x = pmax(end_from, end_to) + 0.08)
+  axis_rows <- set_names(str_c("{", colours[seq_len(k_scenario)], " \u25A0} ", seq_len(k_scenario)),
+                         seq_len(k_scenario))
+  plot_steps <- steps_data |>
+    ggplot(aes(core_share, row)) +
     geom_vline(xintercept = core_min, linetype = "dashed", colour = "grey30") +
-    geom_text(aes(label = percent(core_share)), hjust = -0.15, size = 3, colour = "grey20") +
+    geom_col(aes(fill = fill), width = 0.7) +
+    marquee::geom_marquee(aes(x = core_share + 0.015, label = label, colour = role == "other"),
+                          hjust = 0, size = 3, show.legend = FALSE) +
+    geom_text(aes(x = 0.015, label = label), data = absorbed, hjust = 0, size = 2.8,
+              colour = "grey55", fontface = "italic") +
+    geom_curve(aes(x = x, xend = x, y = from, yend = to), data = arrows,
+               curvature = -0.6, linewidth = 0.7, colour = "grey15",
+               arrow = arrow(length = unit(0.09, "inches"), type = "closed")) +
     scale_fill_identity() +
-    scale_colour_manual(values = c(merged = "black", neighbour = "grey45", other = NA),
-                        breaks = c("merged", "neighbour"),
-                        labels = c("merged in this step", "its neighbour in the tree"),
-                        name = NULL, na.value = NA) +
-    scale_linewidth_manual(values = c(merged = 0.9, neighbour = 0.6, other = 0), guide = "none") +
-    scale_x_continuous(labels = scales::label_percent(), limits = c(0, 1.15),
+    scale_colour_manual(values = c(`TRUE` = "grey60", `FALSE` = "grey10")) +
+    scale_y_discrete(labels = axis_rows, drop = FALSE) +
+    scale_x_continuous(labels = scales::label_percent(), limits = c(0, 1.3),
                        breaks = seq(0, 1, 0.25), expand = expansion(0)) +
-    facet_wrap(~title, ncol = min(3, n_steps), scales = "free_y") +
+    facet_wrap(~title, ncol = min(3, n_steps)) +
     labs(x = "Share of the stratum's arable land in the consensus core", y = NULL,
          title = str_glue("Which strata hinge on the choices of the method, and where do they go? ",
                           "({scenario_name})"),
@@ -338,15 +372,17 @@ plot_site_selection <- function(site_selection, representativeness, site_strata,
              ", of the same texture class"
            } else "",
            "); then the core is recomputed for the merged stratum, from the same bootstrap ",
-           "resamples and method variants. Numbers: the strata of the scenario."
+           "resamples and method variants. In each step the two strata in full colour merge ",
+           "(**\u2192** from the one merged to the one it joins); the merged stratum takes the row of ",
+           "its first member. Rows: the {k_scenario} strata of the scenario."
          ),
          caption = selection_caption) +
     theme_charts() +
-    theme(axis.text.y.left = axis_marquee, legend.position = "top",
+    theme(axis.text.y.left = axis_marquee, panel.grid.major.y = element_blank(),
           strip.text = element_text(face = "bold", hjust = 0))
   save_plot(str_glue("plots/10_site_selection/selection-merges_{scenario_name}.png"),
             plot_steps, width = 6 * min(3, n_steps) + 2,
-            height = 2.5 + ceiling(n_steps / 3) * (0.9 + 0.32 * max(table(steps$step))),
+            height = 2.5 + ceiling(n_steps / 3) * (0.9 + 0.32 * k_scenario),
             dpi = 300, bg = "white")
 
   # 2. the final strata: map of the consensus core with the candidates, and
@@ -368,17 +404,45 @@ plot_site_selection <- function(site_selection, representativeness, site_strata,
     geom_sf(data = candidates_sf, fill = NA, colour = "black", linewidth = 0.35) +
     geom_sf(data = candidates_sf |> filter(rank == 1), fill = NA, colour = "black",
             linewidth = 0.9) +
-    geom_label(
+    ggrepel::geom_label_repel(
       aes(x = st_coordinates(labels_sf)[, 1], y = st_coordinates(labels_sf)[, 2],
           label = selection_stratum),
-      data = labels_sf, size = 3.4, fontface = "bold", fill = "white", colour = "black",
-      label.padding = unit(0.12, "lines"), label.r = unit(0.1, "lines"), linewidth = 0.2,
-      nudge_y = 14000
+      data = labels_sf, size = 5.5, fontface = "bold", fill = "white", colour = "black",
+      label.padding = unit(0.18, "lines"), label.r = unit(0.1, "lines"), label.size = 0.3,
+      nudge_y = 45000, min.segment.length = 0, segment.colour = "black",
+      segment.size = 0.4, box.padding = 0.4, seed = 1
     ) +
     scale_fill_identity() +
     coord_sf(datum = NA) +
     labs(x = NULL, y = NULL) +
     theme_maps()
+  # key of the map symbols: hexagons as drawn in the map, in the colour of
+  # the largest final stratum
+  key_colour <- strata$colour[which.max(strata$arable_share)]
+  hexagon_at <- \(x, y) tibble(x = x + 0.3 * cos(seq(30, 330, 60) * pi / 180),
+                               y = y + 0.3 * sin(seq(30, 330, 60) * pi / 180))
+  key <- tibble(
+    x = c(0, 0, 5, 5),
+    y = c(0.45, -0.45, 0.45, -0.45),
+    text = c("consensus core", "transition or depends\non a choice of the method",
+             "candidate hexagon", "typical hexagon\nof the core"),
+    fill = c(key_colour, mix_colours(key_colour, "#FFFFFF", 0.8), key_colour, key_colour),
+    line = c(0, 0, 0.35, 0.9)
+  )
+  key_hexagons <- key |>
+    mutate(id = row_number(), shape = map2(x, y, hexagon_at)) |>
+    select(-x, -y) |>
+    unnest(shape)
+  plot_key <- ggplot(key_hexagons, aes(x, y, group = id)) +
+    geom_polygon(aes(fill = fill), colour = NA) +
+    geom_polygon(aes(linewidth = line), data = key_hexagons |> filter(line > 0), fill = NA,
+                 colour = "black") +
+    geom_text(aes(x = x + 0.5, y = y, label = text), data = key, inherit.aes = FALSE,
+              hjust = 0, size = 3.4, lineheight = 0.9, family = plot_font) +
+    scale_fill_identity() +
+    scale_linewidth_identity() +
+    coord_equal(xlim = c(-0.4, 9.6), ylim = c(-0.8, 0.8), expand = FALSE, clip = "off") +
+    theme_void()
   axis_final <- str_c("{", strata$colour, " \u25A0} **", strata$selection_stratum, "** (",
                       strata$members, "): ", strata$name)
   plot_bars <- strata |>
@@ -396,17 +460,16 @@ plot_site_selection <- function(site_selection, representativeness, site_strata,
          title = "The final strata") +
     theme_charts() +
     theme(axis.text.y.left = axis_marquee, plot.title = element_text(size = rel(0.9)))
-  plot_final <- (plot_map | plot_bars) +
+  plot_final <- ((plot_map / plot_key + plot_layout(heights = c(1, 0.12))) | plot_bars) +
     plot_layout(widths = c(1.2, 1)) +
     plot_annotation(
       title = str_glue("Where to place the field sites? ({scenario_name})"),
       subtitle = str_glue(
         "The strata after the merges (letters; in brackets the strata of the scenario). ",
-        "Coloured: the consensus core, where a site does not hinge on the choices of the method; ",
-        "pale: transitions between strata and hexagons that depend on a choice. Outlined: the ",
-        "{definitions$site_selection$candidates %||% 5} candidate hexagons of each stratum, ",
-        "those of its core closest to its centre in the site properties and crop mix; bold and ",
-        "lettered: the closest, the typical hexagon of the core (rule 5). Bars: share of the ",
+        "The consensus core is where a site does not hinge on the choices of the method. ",
+        "Candidates: the {definitions$site_selection$candidates %||% 5} hexagons of the core of ",
+        "each stratum closest to its centre in the site properties and crop mix; the closest, ",
+        "lettered, is the typical hexagon of the core (rule 5). Bars: share of the ",
         "stratum's arable land in its core and of the arable land of Germany."
       ),
       caption = selection_caption,
@@ -531,7 +594,9 @@ compute_selection_representativeness <- function(site_selection, site_table, mod
                     crop_names[match(columns, crop_cols)]),
     germany = germany, typical_sites = estimate,
     difference_sd = (estimate - germany) / spread,
-    random_abs_difference_sd = colMeans(random)
+    random_abs_difference_sd = colMeans(random),
+    random_q10 = apply(random, 2, quantile, 0.1),
+    random_q90 = apply(random, 2, quantile, 0.9)
   )
 
   dir.create("results/selection", showWarnings = FALSE, recursive = TRUE)
@@ -643,60 +708,100 @@ plot_selection_representativeness <- function(site_selection, representativeness
             height = 4 + 0.27 * (n_site + n_crop) + 2.2, dpi = 300, bg = "white")
 
   # 2. how well the final strata and their typical sites represent Germany
-  plot_capture <- captured |>
-    mutate(partition = fct_inorder(str_c(partition, " (k = ", k, ")")),
-           measure = factor(measure, levels = c("site", "crops"),
-                            labels = c("Site properties", "Crop mix"))) |>
-    ggplot(aes(value, fct_rev(partition))) +
-    geom_col(aes(fill = partition), width = 0.65, show.legend = FALSE) +
-    geom_text(aes(label = scales::label_number(accuracy = 0.01)(value)), hjust = -0.2,
-              size = 3, colour = "grey20") +
-    scale_fill_manual(values = c("grey65", definitions$specialty_colour, "grey85")) +
-    scale_x_continuous(limits = c(0, max(captured$value) * 1.25), breaks = seq(0, 1, 0.25),
+  k_scenario <- captured$k[1]
+  k_final <- nrow(final)
+  capture_data <- captured |>
+    mutate(
+      who = c("scenario", "final", "geographic")[match(partition, unique(partition))],
+      name = case_when(who == "scenario" ~ str_glue("{k} strata of the scenario"),
+                       who == "final" ~ str_glue("{k} final strata"),
+                       .default = str_glue("{k} compact map regions")),
+      measure = factor(measure, levels = c("crops", "site"),
+                       labels = c("Crop mix", "Site properties"))
+    )
+  plot_capture <- capture_data |>
+    mutate(name = fct_rev(fct_inorder(name))) |>
+    ggplot(aes(value, name)) +
+    geom_col(aes(fill = who), width = 0.65, show.legend = FALSE) +
+    geom_text(aes(label = percent(value)), hjust = -0.2, size = 3.2, colour = "grey20") +
+    scale_fill_manual(values = c(scenario = "grey55", final = definitions$specialty_colour,
+                                 geographic = "grey80")) +
+    scale_x_continuous(labels = scales::label_percent(), limits = c(0, max(captured$value) * 1.2),
                        expand = expansion(0)) +
-    facet_wrap(~measure, ncol = 1) +
-    labs(x = "Share of the differences between the hexagons captured by the strata", y = NULL,
-         title = "Captured by the strata") +
+    facet_wrap(~fct_rev(measure), ncol = 1) +
+    labs(x = "Share of the differences between the hexagons that lies between the strata",
+         y = NULL,
+         title = "Do the strata separate land that differs?",
+         subtitle = str_glue(
+           "More is better. From {k_scenario} to {k_final} strata the merges cost a part;\n",
+           "compact map regions show what geography alone separates.")) +
     theme_charts() +
     theme(panel.grid.major.y = element_blank(), plot.title = element_text(size = rel(0.9)),
+          plot.subtitle = element_text(size = rel(0.75), colour = "grey35", hjust = 0.5,
+                                       lineheight = 1.1),
           strip.text = element_text(face = "bold", hjust = 0))
+
   sites_data <- sites |>
-    mutate(kind = factor(kind, levels = c("site", "crop"),
+    mutate(distance = abs(difference_sd),
+           closer = distance <= random_abs_difference_sd,
+           direction = if_else(difference_sd < 0, "lower", "higher"),
+           kind = factor(kind, levels = c("site", "crop"),
                          labels = c("Site properties", "Crops")),
-           label = fct_reorder(label, abs(difference_sd)))
+           label = fct_reorder(label, -distance))
+  n_closer <- sum(sites_data$closer)
+  key_typical <- c(`TRUE` = "typical sites: closer than the random mean",
+                   `FALSE` = "typical sites: farther")
+  n_random <- definitions$site_selection$random_sites %||% 200
   plot_sites <- sites_data |>
     ggplot(aes(y = label)) +
-    annotate("rect", xmin = -0.25, xmax = 0.25, ymin = -Inf, ymax = Inf, fill = "grey92") +
-    geom_vline(xintercept = 0, colour = "grey40") +
-    geom_segment(aes(x = -random_abs_difference_sd, xend = random_abs_difference_sd,
-                     yend = label), colour = "grey70", linewidth = 2.2, lineend = "round") +
-    geom_point(aes(x = difference_sd), size = 2.4, colour = definitions$specialty_colour) +
+    geom_segment(aes(x = random_q10, xend = random_q90, yend = label,
+                     linetype = str_glue("{k_final} random hexagons: middle 80% of the draws")),
+                 colour = "grey85", linewidth = 2.6, lineend = "round") +
+    geom_point(aes(x = random_abs_difference_sd, shape = str_glue("{k_final} random hexagons: mean")), size = 4,
+               colour = "grey45") +
+    geom_point(aes(x = distance, fill = key_typical[as.character(closer)]), shape = 21,
+               size = 3, colour = "white", stroke = 0.5) +
+    geom_text(aes(x = distance, label = direction), data = sites_data |> filter(!closer),
+              hjust = -0.35, size = 2.7, colour = "grey30") +
     facet_grid(kind ~ ., scales = "free_y", space = "free_y") +
-    scale_x_continuous(limits = c(-1.1, 1.1) * max(1, max(abs(sites$difference_sd)),
-                                                    max(sites$random_abs_difference_sd))) +
-    labs(x = "Difference from Germany (standard deviations of the hexagons)", y = NULL,
-         title = str_glue("The {nrow(final)} typical sites, weighted by their strata, against Germany")) +
+    scale_linetype_manual(values = "solid", name = NULL,
+                          guide = guide_legend(order = 1, override.aes = list(linewidth = 2.6))) +
+    scale_shape_manual(values = 124, name = NULL, guide = guide_legend(order = 2)) +
+    scale_fill_manual(values = set_names(c(definitions$specialty_colour, "grey15"), key_typical),
+                      name = NULL, guide = guide_legend(order = 3)) +
+    scale_x_continuous(limits = c(0, max(c(sites_data$distance, sites_data$random_q90)) * 1.12),
+                       expand = expansion(mult = c(0, 0.02))) +
+    labs(x = "Distance of the mean from the German mean (standard deviations of the hexagons)",
+         y = NULL,
+         title = str_glue("Are the {k_final} typical sites a good sample of Germany?"),
+         subtitle = str_glue(
+           "Less is better. Closer than the mean of {k_final} random hexagons ({n_random} draws) for ",
+           "{n_closer} of {nrow(sites_data)}\nproperties and crops; \"lower\", \"higher\": the typical ",
+           "sites than Germany.")) +
     theme_charts() +
     theme(panel.grid.major.y = element_blank(), plot.title = element_text(size = rel(0.9)),
-          strip.text.y = element_text(face = "bold", angle = 0, hjust = 0))
+          plot.subtitle = element_text(size = rel(0.75), colour = "grey35", hjust = 0.5,
+                                       lineheight = 1.1),
+          strip.text.y = element_text(face = "bold", angle = 0, hjust = 0),
+          legend.position = "bottom", legend.box = "vertical", legend.spacing.y = unit(0, "pt"),
+          legend.margin = margin(0, 0, 0, 0))
   plot_represent <- (plot_capture | plot_sites) +
-    plot_layout(widths = c(1, 1.3)) +
+    plot_layout(widths = c(1, 1.2)) +
     plot_annotation(
       title = str_glue("How well do the final strata and their sites represent the arable land of Germany? ({scenario_name})"),
       subtitle = str_glue(
-        "Left: the share of the differences between the hexagons (variance) in the site properties and the crop ",
-        "mix that lies between the strata, as in the scorecard; the merges cost what the strata of the scenario ",
-        "captured beyond the final strata; geographic baseline: as many compact regions (k-means on the ",
-        "coordinates). Right: the mean of each property (normal scores) and crop share over the typical sites ",
-        "(rank 1 of the candidates), each weighted by the arable share of its stratum, against the mean of ",
-        "Germany (dot); grey bar: the mean absolute difference of as many hexagons drawn at random by arable ",
-        "land ({definitions$site_selection$random_sites %||% 200} draws); shaded: within a quarter of a ",
-        "standard deviation."
+        "Left: of all the differences between the hexagons (variance) in the site properties and ",
+        "in the crop mix, the share that lies between the strata, as in the scorecard; compact map ",
+        "regions of the same number (k-means on the coordinates) as a baseline. Right: the typical ",
+        "sites (rank 1 of the candidates) taken as a sample of Germany: the mean of each site ",
+        "property (normal scores) and crop share over them, each site weighted by the arable share ",
+        "of its stratum, and how far it lies from the German mean, against as many hexagons drawn ",
+        "at random by arable land."
       ),
       caption = selection_caption,
       theme = theme_charts()
     )
   save_plot(str_glue("plots/10_site_selection/selection-representativeness_{scenario_name}.png"),
-            plot_represent, width = 16, height = 3.5 + 0.24 * nrow(sites), dpi = 300,
+            plot_represent, width = 16, height = 4.5 + 0.24 * nrow(sites), dpi = 300,
             bg = "white")
 }

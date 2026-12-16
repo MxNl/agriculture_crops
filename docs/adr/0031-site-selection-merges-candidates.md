@@ -72,9 +72,13 @@ must follow whichever scenario is chosen.
   - how well the typical sites (rank 1), weighted by the arable share of
     their strata, reproduce the German mean of each site property and crop
     share, against as many hexagons drawn at random
-    (`site_selection$random_sites`, 200 draws).
+    (`site_selection$random_sites`, 200 draws): the distance of their
+    mean from the German mean against the mean and the middle 80% of the
+    distances of the random draws.
 - Outputs in `results/selection/`, plots in `plots/10_site_selection/`
-  (merge steps; final strata with their core and candidates). The result
+  (merge steps, with a row per stratum of the scenario in every step and an
+  arrow from the stratum merged to the one it joins; final strata with
+  their core and candidates; profiles; representativeness). The result
   checks test the final strata (core share, stability) and warn when more
   than half of the strata are merged away
   (`checks$selection_merged_share`).
