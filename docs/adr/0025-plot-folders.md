@@ -14,7 +14,7 @@ of the analysis was not visible.
 ## Decision
 
 The figures go to numbered subfolders of `plots/` in the order of the
-analysis, from the crops to the strata:
+analysis, from the crops to the strata and the site selection:
 
 | Folder | Content |
 |---|---|
@@ -27,6 +27,7 @@ analysis, from the crops to the strata:
 | `07_site_maps` | site regions, residuals, bivariate maps |
 | `08_site_models` | GAM and random-forest models |
 | `09_strata` | strata, their choice of k, structure, comparisons, sensitivity, pesticide load |
+| `10_site_selection` | strata of the chosen scenario merged until each has a consensus core, candidate sites (ADR 31) |
 
 `save_plot()` creates the folders. The file names stay as they were,
 except in `09_strata`, where many figures show the same for different
@@ -38,7 +39,9 @@ the name), so the figures of one kind sort together:
 `strata-map_`, `strata-k_`, `strata-stability_`, `strata-structure_<scenario>.png`,
 `compare-scenarios_<a>_vs_<b>.png`, `compare-bkr_<scenario>.png`, `compare-cepi_<scenario>.png`,
 `sensitivity_<base scenario>.png`, `strata-consensus_<base scenario>.png`,
-`pesticide-intensity.png`, `strata-scorecard.png`.
+`pesticide-intensity.png`, `strata-scorecard.png`; the same in
+`10_site_selection`: `selection-merges_<scenario>.png`,
+`selection-strata_<scenario>.png`.
 
 ## Consequences
 

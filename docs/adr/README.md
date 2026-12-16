@@ -50,6 +50,7 @@ when the record was written.
 - [28. Simpler strata: elevation back, k from the data, five scenarios, scorecard](0028-simpler-strata.md)
 - [29. Models of the crop locations with tidymodels](0029-models-with-tidymodels.md)
 - [30. Baselines, consensus core and a decision rule for the strata](0030-baselines-consensus-core-decision-rule.md)
+- [31. Site selection: weak strata merged, candidate sites](0031-site-selection-merges-candidates.md)
 
 ## Workflow
 

@@ -1,0 +1,392 @@
+# Field sites of the chosen scenario (ADR 31; targets site_selection and
+# plots_site_selection): rules 4 and 5 of the decision rule (ADR 30) as
+# steps after the strata scenarios and their sensitivity
+#
+# The chosen scenario (site_selection_scenario in definitions.yml) is also
+# the base of the sensitivity (R/site_strata_sensitivity.R); set it to
+# another scenario and every step below follows.
+#
+# 1. Merge (rule 4): the stratum with the smallest share of its arable land
+#    in the consensus core is merged with its neighbour in the tree of the
+#    strata: the stratum Ward clustering would join it with (the smallest
+#    increase of the within-stratum variance, n_a n_b / (n_a + n_b) times
+#    the squared distance of the centres in the feature space; sandy and
+#    loamy apart: within its texture class while that has another stratum).
+#    Then the consensus core is recomputed for the merged strata, until every
+#    stratum has at least site_selection$core_min of its arable land in it.
+#    Recomputed for a merged stratum:
+#    - bootstrap stability: the same resamples as in R/site_strata.R, a
+#      merged stratum matched to the new clusters of its members
+#      (bootstrap_stability())
+#    - agreement of the method variants: each stratum of a variant matched
+#      to the merged stratum it overlaps most (as in
+#      R/site_strata_sensitivity.R)
+#    Before any merge both equal those of the scenario and the sensitivity.
+# 2. Candidates (rule 5): per final stratum the site_selection$candidates
+#    hexagons of its consensus core closest to its centre in the feature
+#    space (rank 1: the typical hexagon of the core)
+#
+# The final strata are labelled A, B, ... by arable share; the strata of the
+# scenario keep their numbers 1..k (members: "1 + 6").
+#
+# - results/selection/selection_strata.csv: scenario, final stratum, its
+#   strata (members), name (of its largest member), colour, share of the
+#   arable land, hexagons, stability (Jaccard index), share in the consensus
+#   core, typical hexagon of the whole stratum (medoid_hex)
+# - results/selection/selection_merges.csv: step, the stratum merged (its
+#   members and core share), the neighbour it joined (members, core share),
+#   increase of the within-stratum variance
+# - results/selection/selection_steps.parquet: step x stratum (members):
+#   share in the consensus core and stability before the merge of the step
+#   (the last step: the final strata)
+# - results/selection/selection_hexagons.parquet: hexagon: stratum of the
+#   scenario, final stratum, arable weight, stability, agreement, core
+# - results/selection/selection_candidates.csv: final stratum, rank,
+#   hexagon, distance to the centre (in units of the stratum's mean
+#   distance), stability, agreement, longitude, latitude, state
+
+selection_caption <- str_c(
+  "Data: DLR CropTypes v2.1 (Asam et al. 2022; Gessner et al. 2025), BGR, SoilGrids 2.0 ",
+  "(ISRIC), DWD, Hengl & Parente (2021), KIT. Borders: Natural Earth."
+)
+
+compute_site_selection <- function(site_strata, scenarios, strata_sensitivity, definitions,
+                                   legend_file, states, variables) {
+  use_context(definitions, legend_file, states)
+  settings <- definitions$site_selection
+  scenario_name <- definitions$site_selection_scenario
+  core_min <- settings$core_min %||% 0.5
+  consensus_share <- definitions$site_strata_sensitivity$consensus_share %||% 0.75
+  summary <- arrow::read_parquet(strata_sensitivity[1])
+  stopifnot("The sensitivity was computed for another scenario than site_selection_scenario" =
+              summary$base[1] == scenario_name)
+  scenario <- scenarios_k(scenarios, site_strata) |> filter(name == scenario_name)
+  paths <- site_strata[str_detect(site_strata, str_c("/", scenario_name, "/"))]
+  path <- \(part) paths[str_detect(paths, str_c("strata_", part, "[.]parquet$"))]
+  hexagons <- arrow::read_parquet(path("hexagons"))
+  features <- arrow::read_parquet(path("features"))
+  stopifnot(identical(features$hex, hexagons$hex))
+  x <- as.matrix(select(features, -hex))
+  k <- scenario$k
+  apart <- !is.na(scenario$k_sandy)
+  sandy <- hexagons$texture %in% "sandy"
+
+  # the resamples of the scenario's bootstrap (same seed, same reclustering)
+  boot <- strata_bootstrap(
+    x, k, definitions$site_strata_bootstrap, definitions$site_sample_seed,
+    recluster = if (apart) \(drawn) strata_cluster_apart(
+      x[drawn, , drop = FALSE], sandy[drawn], scenario$k_sandy, scenario$k_loamy,
+      hexagons$base[drawn]
+    )
+  )
+  overlap <- arrow::read_parquet(strata_sensitivity[5])
+
+  # consensus core of a grouping of the strata (group: the merged stratum of
+  # each stratum 1..k)
+  evaluate <- \(group) {
+    hex_group <- group[hexagons$stratum]
+    boot_stability <- bootstrap_stability(boot, hexagons$stratum, k, group)
+    o <- overlap |>
+      mutate(group = hex_group[match(hex, hexagons$hex)]) |>
+      filter(!is.na(group))
+    matched <- o |>
+      summarise(w = sum(w), .by = c(variant, stratum, group)) |>
+      arrange(variant, stratum, desc(w), group) |>
+      distinct(variant, stratum, .keep_all = TRUE) |>
+      select(variant, stratum, matched = group)
+    agreement <- o |>
+      left_join(matched, by = c("variant", "stratum")) |>
+      summarise(agree = sum(w * (matched == group)) / sum(w) >= 0.5, .by = c(variant, hex)) |>
+      summarise(agreement = mean(agree), variants = n(), .by = hex)
+    hex_table <- hexagons |>
+      transmute(hex, stratum, group = hex_group, base, stability = boot_stability$hexagons) |>
+      left_join(agreement, by = "hex") |>
+      mutate(core = !is.na(stability) & stability >= 0.75 &
+               !is.na(agreement) & agreement >= consensus_share)
+    strata <- hex_table |>
+      summarise(core_share = sum(base * core) / sum(base), base = sum(base), hexagons = n(),
+                .by = group) |>
+      left_join(boot_stability$strata |> select(group = stratum, jaccard), by = "group") |>
+      arrange(group)
+    list(hexagons = hex_table, strata = strata)
+  }
+
+  group <- seq_len(k)
+  members <- \(g) str_flatten(which(group == g), " + ")
+  steps <- list()
+  merges <- list()
+  repeat {
+    state <- evaluate(group)
+    step <- length(steps) + 1
+    steps[[step]] <- state$strata |> mutate(step = step, members = map_chr(group, members))
+    weak <- state$strata |> filter(core_share < core_min) |> arrange(core_share)
+    if (nrow(weak) == 0 || nrow(state$strata) == 1) break
+    g <- weak$group[1]
+    hex_group <- group[hexagons$stratum]
+    others <- setdiff(state$strata$group, g)
+    # sandy and loamy apart: a neighbour of the same texture class, if any
+    if (apart) {
+      sandy_group <- \(s) mean(sandy[hex_group == s]) >= 0.5
+      same <- others[map_lgl(others, \(s) sandy_group(s) == sandy_group(g))]
+      if (length(same) > 0) others <- same
+    }
+    # Ward: the increase of the within-stratum variance by the merge
+    a <- hex_group == g
+    cost <- map_dbl(others, \(s) {
+      b <- hex_group == s
+      sum(a) * sum(b) / (sum(a) + sum(b)) *
+        sum((colMeans(x[a, , drop = FALSE]) - colMeans(x[b, , drop = FALSE]))^2)
+    })
+    into <- others[which.min(cost)]
+    # (computed before tibble(), whose column into would mask the variable)
+    share_into <- state$strata$core_share[state$strata$group == into]
+    merges[[step]] <- tibble(
+      step = step, stratum = members(g), core_share = weak$core_share[1],
+      into = members(into), core_share_into = share_into, cost = min(cost)
+    )
+    message(str_glue("site selection: stratum {members(g)} (core {round(weak$core_share[1], 2)}) ",
+                     "merged with {members(into)}"))
+    group[group %in% c(g, into)] <- min(g, into)
+  }
+  # unmerged: the stability as in the scenario
+  if (step == 1 && max(abs(state$hexagons$stability - hexagons$stability), na.rm = TRUE) > 1e-9) {
+    warning("The bootstrap of the site selection differs from that of scenario ", scenario_name)
+  }
+
+  # the final strata: A, B, ... by arable share; name and colour of the
+  # largest member
+  colours <- strata_palette(scenario_colours(site_strata, scenarios), scenario_name)
+  names_scenario <- strata_names(paths, variables)
+  final <- state$strata |>
+    arrange(desc(base)) |>
+    mutate(selection_stratum = LETTERS[row_number()])
+  largest <- hexagons |>
+    summarise(base = sum(base), .by = stratum) |>
+    mutate(group = group[stratum]) |>
+    slice_max(base, n = 1, by = group, with_ties = FALSE) |>
+    select(group, largest = stratum)
+  hex_final <- state$hexagons |>
+    left_join(final |> select(group, selection_stratum), by = "group")
+  # the typical hexagon of each final stratum (all its hexagons) and the
+  # candidates of its core, by distance to its centre
+  distances <- map(final$group, \(g) {
+    i <- which(hex_final$group == g)
+    centre <- colMeans(x[i, , drop = FALSE])
+    distance <- sqrt(rowSums(sweep(x[i, , drop = FALSE], 2, centre)^2))
+    tibble(hex = hex_final$hex[i], distance = distance / mean(distance))
+  }) |>
+    list_rbind()
+  hex_final <- hex_final |> left_join(distances, by = "hex")
+  medoids <- hex_final |>
+    slice_min(distance, n = 1, by = selection_stratum, with_ties = FALSE) |>
+    select(selection_stratum, medoid_hex = hex)
+  strata <- final |>
+    left_join(largest, by = "group") |>
+    left_join(medoids, by = "selection_stratum") |>
+    transmute(
+      scenario = scenario_name, selection_stratum, members = map_chr(group, members),
+      name = names_scenario$name[largest], colour = str_to_upper(colours[largest]),
+      arable_share = round(base / sum(base), 3), hexagons,
+      stability = round(jaccard, 3), core_share = round(core_share, 3), medoid_hex
+    )
+
+  candidates <- hex_final |>
+    filter(core) |>
+    slice_min(distance, n = settings$candidates %||% 5, by = selection_stratum,
+              with_ties = FALSE) |>
+    arrange(selection_stratum, distance) |>
+    mutate(rank = row_number(), .by = selection_stratum)
+  # position: centre of the hexagon (longitude, latitude) and its state
+  centres <- site_hexagons(states, definitions$site_strata_hex_km2) |>
+    filter(hex %in% candidates$hex) |>
+    st_set_agr("constant") |>
+    st_centroid()
+  centres$state <- states$name[st_nearest_feature(centres, states)]
+  lonlat <- st_coordinates(st_transform(centres, 4326))
+  centres <- tibble(hex = centres$hex, state = centres$state,
+                    longitude = round(lonlat[, 1], 4), latitude = round(lonlat[, 2], 4))
+  candidates <- candidates |>
+    left_join(centres, by = "hex") |>
+    transmute(selection_stratum, rank, hex, distance = round(distance, 3),
+              stability = round(stability, 3), agreement = round(agreement, 3),
+              longitude, latitude, state)
+
+  merges <- list_rbind(merges)
+  if (nrow(merges) == 0) {
+    merges <- tibble(step = integer(), stratum = character(), core_share = double(),
+                     into = character(), core_share_into = double(), cost = double())
+  }
+  dir.create("results/selection", showWarnings = FALSE, recursive = TRUE)
+  out <- file.path("results/selection", c(
+    "selection_strata.csv", "selection_merges.csv", "selection_steps.parquet",
+    "selection_hexagons.parquet", "selection_candidates.csv"
+  ))
+  write_csv(strata, out[1], na = "")
+  write_csv(merges |> mutate(across(c(core_share, core_share_into), \(v) round(v, 3)),
+                             cost = signif(cost, 3)),
+            out[2], na = "")
+  arrow::write_parquet(list_rbind(steps) |> select(step, members, base, hexagons, jaccard,
+                                                    core_share),
+                       out[3])
+  arrow::write_parquet(hex_final |> select(hex, stratum, selection_stratum, base, stability,
+                                           agreement, core, distance),
+                       out[4])
+  write_csv(candidates, out[5], na = "")
+  out
+}
+
+plot_site_selection <- function(site_selection, site_strata, scenarios, variables, definitions,
+                                legend_file, states) {
+  use_context(definitions, legend_file, states)
+  start_plot_log()
+  strata <- read_csv(site_selection[1], show_col_types = FALSE)
+  merges <- read_csv(site_selection[2], show_col_types = FALSE)
+  steps <- arrow::read_parquet(site_selection[3])
+  hexagons <- arrow::read_parquet(site_selection[4])
+  candidates <- read_csv(site_selection[5], show_col_types = FALSE)
+  scenario_name <- strata$scenario[1]
+  core_min <- definitions$site_selection$core_min %||% 0.5
+  consensus_share <- definitions$site_strata_sensitivity$consensus_share %||% 0.75
+  colours <- strata_palette(scenario_colours(site_strata, scenarios), scenario_name)
+  paths <- site_strata[str_detect(site_strata, str_c("/", scenario_name, "/"))]
+  names_scenario <- strata_names(paths, variables)
+  axis_marquee <- marquee::element_marquee(
+    hjust = 1, style = marquee::classic_style(align = "right", margin = marquee::trbl(0))
+  )
+  percent <- scales::label_percent(accuracy = 1)
+
+  # 1. the merges: the core share of each stratum before each step, the
+  # stratum merged and its neighbour marked
+  member_first <- \(m) as.integer(str_extract(m, "^[0-9]+"))
+  # colour of a stratum of a step: that of its largest member
+  member_largest <- \(m) map_int(str_split(m, " [+] "), \(s) {
+    s <- as.integer(s)
+    s[which.max(names_scenario$base[s])]
+  })
+  n_steps <- max(steps$step)
+  step_titles <- c(
+    if (nrow(merges) > 0) {
+      str_glue("Step {merges$step}: {merges$stratum} ({percent(merges$core_share)}) ",
+               "joins {merges$into}")
+    },
+    str_glue("Final strata (each \u2265 {percent(core_min)})")
+  )
+  plot_steps_data <- steps |>
+    left_join(merges |> select(step, merged = stratum, into), by = "step") |>
+    mutate(
+      role = case_when(members == merged ~ "merged", members == into ~ "neighbour",
+                       .default = "other"),
+      colour = colours[member_largest(members)],
+      title = factor(step_titles[step], levels = step_titles),
+      # the final strata with their letters
+      letter = if_else(step == n_steps, strata$selection_stratum[match(members, strata$members)],
+                       NA_character_),
+      axis = str_c("{", colour, " \u25A0} ", if_else(is.na(letter), members,
+                                                    str_c("**", letter, "** (", members, ")")))
+    ) |>
+    mutate(axis = fct_reorder(axis, -member_first(members)))
+  plot_steps <- plot_steps_data |>
+    ggplot(aes(core_share, axis)) +
+    geom_col(aes(fill = colour, colour = role, linewidth = role), width = 0.7) +
+    geom_vline(xintercept = core_min, linetype = "dashed", colour = "grey30") +
+    geom_text(aes(label = percent(core_share)), hjust = -0.15, size = 3, colour = "grey20") +
+    scale_fill_identity() +
+    scale_colour_manual(values = c(merged = "black", neighbour = "grey45", other = NA),
+                        breaks = c("merged", "neighbour"),
+                        labels = c("merged in this step", "its neighbour in the tree"),
+                        name = NULL, na.value = NA) +
+    scale_linewidth_manual(values = c(merged = 0.9, neighbour = 0.6, other = 0), guide = "none") +
+    scale_x_continuous(labels = scales::label_percent(), limits = c(0, 1.15),
+                       breaks = seq(0, 1, 0.25), expand = expansion(0)) +
+    facet_wrap(~title, ncol = min(3, n_steps), scales = "free_y") +
+    labs(x = "Share of the stratum's arable land in the consensus core", y = NULL,
+         title = str_glue("Which strata hinge on the choices of the method, and where do they go? ",
+                          "({scenario_name})"),
+         subtitle = str_glue(
+           "Rule 4 of the decision rule: a stratum with less than {percent(core_min)} of its arable ",
+           "land in the consensus core (stable in the bootstrap and kept in at least ",
+           "{percent(consensus_share)} of the method variants) gets no site of its own. One step at a ",
+           "time the stratum with the smallest share joins its neighbour in the tree of the strata ",
+           "(the stratum Ward clustering would join it with",
+           if (any(str_detect(names_scenario$name, "^(Sandy|Loamy)"))) {
+             ", of the same texture class"
+           } else "",
+           "); then the core is recomputed for the merged stratum, from the same bootstrap ",
+           "resamples and method variants. Numbers: the strata of the scenario."
+         ),
+         caption = selection_caption) +
+    theme_charts() +
+    theme(axis.text.y.left = axis_marquee, legend.position = "top",
+          strip.text = element_text(face = "bold", hjust = 0))
+  save_plot(str_glue("plots/10_site_selection/selection-merges_{scenario_name}.png"),
+            plot_steps, width = 6 * min(3, n_steps) + 2,
+            height = 2.5 + ceiling(n_steps / 3) * (0.9 + 0.32 * max(table(steps$step))),
+            dpi = 300, bg = "white")
+
+  # 2. the final strata: map of the consensus core with the candidates, and
+  # the share of each stratum in its core
+  final_colours <- set_names(strata$colour, strata$selection_stratum)
+  hex_sf <- site_hexagons(states, definitions$site_strata_hex_km2) |>
+    inner_join(hexagons, by = "hex") |>
+    mutate(fill = if_else(core, final_colours[selection_stratum],
+                          mix_colours(final_colours[selection_stratum], "#FFFFFF", 0.8)))
+  candidates_sf <- hex_sf |>
+    inner_join(candidates |> select(hex, rank), by = "hex")
+  labels_sf <- candidates_sf |>
+    filter(rank == 1) |>
+    st_set_agr("constant") |>
+    st_centroid()
+  plot_map <- ggplot() +
+    geom_sf(aes(fill = fill), data = hex_sf, colour = NA) +
+    geom_sf(data = states, fill = NA, colour = "grey30", linewidth = 0.15) +
+    geom_sf(data = candidates_sf, fill = NA, colour = "black", linewidth = 0.35) +
+    geom_sf(data = candidates_sf |> filter(rank == 1), fill = NA, colour = "black",
+            linewidth = 0.9) +
+    geom_label(
+      aes(x = st_coordinates(labels_sf)[, 1], y = st_coordinates(labels_sf)[, 2],
+          label = selection_stratum),
+      data = labels_sf, size = 3.4, fontface = "bold", fill = "white", colour = "black",
+      label.padding = unit(0.12, "lines"), label.r = unit(0.1, "lines"), linewidth = 0.2,
+      nudge_y = 14000
+    ) +
+    scale_fill_identity() +
+    coord_sf(datum = NA) +
+    labs(x = NULL, y = NULL) +
+    theme_maps()
+  axis_final <- str_c("{", strata$colour, " \u25A0} **", strata$selection_stratum, "** (",
+                      strata$members, "): ", strata$name)
+  plot_bars <- strata |>
+    mutate(axis = factor(axis_final, levels = rev(axis_final))) |>
+    ggplot(aes(core_share, axis)) +
+    geom_col(aes(fill = colour), width = 0.7) +
+    geom_vline(xintercept = core_min, linetype = "dashed", colour = "grey30") +
+    geom_text(aes(label = str_c(percent(core_share), " \u00B7 ", percent(arable_share),
+                                " of the land")),
+              hjust = -0.08, size = 3, colour = "grey20") +
+    scale_fill_identity() +
+    scale_x_continuous(labels = scales::label_percent(), limits = c(0, 1.6),
+                       breaks = seq(0, 1, 0.25), expand = expansion(0)) +
+    labs(x = "Share of the stratum's arable land in the consensus core", y = NULL,
+         title = "The final strata") +
+    theme_charts() +
+    theme(axis.text.y.left = axis_marquee, plot.title = element_text(size = rel(0.9)))
+  plot_final <- (plot_map | plot_bars) +
+    plot_layout(widths = c(1.2, 1)) +
+    plot_annotation(
+      title = str_glue("Where to place the field sites? ({scenario_name})"),
+      subtitle = str_glue(
+        "The strata after the merges (letters; in brackets the strata of the scenario). ",
+        "Coloured: the consensus core, where a site does not hinge on the choices of the method; ",
+        "pale: transitions between strata and hexagons that depend on a choice. Outlined: the ",
+        "{definitions$site_selection$candidates %||% 5} candidate hexagons of each stratum, ",
+        "those of its core closest to its centre in the site properties and crop mix; bold and ",
+        "lettered: the closest, the typical hexagon of the core (rule 5). Bars: share of the ",
+        "stratum's arable land in its core and of the arable land of Germany."
+      ),
+      caption = selection_caption,
+      theme = theme_charts()
+    )
+  save_plot(str_glue("plots/10_site_selection/selection-strata_{scenario_name}.png"),
+            plot_final, width = 18, height = 11, dpi = 300, bg = "white")
+  logged_plots()
+}

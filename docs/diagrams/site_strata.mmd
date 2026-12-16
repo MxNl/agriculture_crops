@@ -66,6 +66,17 @@ flowchart TB
     d10[("D10 · Strata export for the Quarto map (incl. stability per hexagon and stratum)")]:::data
   end
 
+  subgraph selection [" "]
+    direction TB
+    chosen{{"Chosen scenario (site_selection_scenario), also the base of the sensitivity"}}:::rule
+    merge("<b>Merge · ADR 30, 31</b><br>The stratum with the least of its arable land in the consensus core joins its neighbour in the tree (Ward); stability and agreement recomputed, until each stratum has ≥ 50 % in its core"):::step
+    cand("Candidates: the 5 hexagons of each final stratum's core closest to its centre"):::step
+    o4(["Merge steps and final strata with the candidates (plots/10_site_selection)"]):::out
+    d11[("D11 · Final strata and candidate sites")]:::data
+    chosen --> merge --> cand --> o4
+    cand --> d11
+  end
+
   papa --> kgha
   d7 --> hex
   d8 --> weights
@@ -73,5 +84,6 @@ flowchart TB
   blocks --> ward
   blocks --> apart
   diag --> outputs
+  o2 --> chosen
 
   linkStyle default stroke-width:1.2px

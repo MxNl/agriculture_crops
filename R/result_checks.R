@@ -17,7 +17,7 @@ check_rows <- function(check, scope, value, bad, limit, note) {
 
 check_results <- function(model_crop, model_data, site_strata, scenarios, pesticide_intensity,
                           sample_check, definitions, legend_file, states,
-                          strata_sensitivity = character(0)) {
+                          site_selection = character(0)) {
   use_context(definitions, legend_file, states)
   limits <- definitions$checks
   crop_name <- \(v) legend$class[match(v, legend$value)]
@@ -137,18 +137,32 @@ check_results <- function(model_crop, model_data, site_strata, scenarios, pestic
     )
   } else tibble()
 
-  # consensus core of the base scenario of the sensitivity (ADR 30)
-  consensus <- if (length(strata_sensitivity) >= 4) {
-    core <- arrow::read_parquet(strata_sensitivity[4]) |>
-      summarise(share = sum(base * core) / sum(base), .by = stratum) |>
-      arrange(stratum)
-    base_name <- arrow::read_parquet(strata_sensitivity[1])$base[1]
-    with(core, check_rows(
-      str_glue("strata: share of a stratum in the consensus core [{base_name}]"),
-      stratum, share, share < limits$consensus_core_min,
-      str_c("< ", limits$consensus_core_min),
-      "the stratum hinges on the choices of the method; merge it with its neighbour rather than give it a site (strata-consensus plot)"
-    ))
+  # the final strata of the site selection (ADR 30, 31; R/site_selection.R)
+  consensus <- if (length(site_selection) >= 2) {
+    final <- read_csv(site_selection[1], show_col_types = FALSE)
+    merges <- read_csv(site_selection[2], show_col_types = FALSE)
+    core_min <- definitions$site_selection$core_min %||% 0.5
+    scenario_name <- final$scenario[1]
+    scope <- str_c(final$selection_stratum, " (", final$members, ")")
+    k <- nrow(final) + nrow(merges)
+    bind_rows(
+      with(final, check_rows(
+        str_glue("selection: share of a final stratum in the consensus core [{scenario_name}]"),
+        scope, core_share, core_share < core_min, str_c("< ", core_min),
+        "still hinges on the choices of the method after the merges (rule 4; selection-strata plot)"
+      )),
+      with(final, check_rows(
+        str_glue("selection: stability of a final stratum [{scenario_name}]"),
+        scope, stability, stability < 0.5, "< 0.5",
+        "the stratum dissolves in the bootstrap (rule 3; Hennig 2007)"
+      )),
+      check_rows(
+        "selection: share of the strata merged away", scenario_name, nrow(merges) / k,
+        nrow(merges) / k > limits$selection_merged_share,
+        str_c("> ", limits$selection_merged_share),
+        "many strata hinge on the choices of the method: fewer strata (k) for the scenario? (selection_merges.csv)"
+      )
+    )
   } else tibble()
 
   checks <- bind_rows(sample, models, strata, pesticides, consensus)

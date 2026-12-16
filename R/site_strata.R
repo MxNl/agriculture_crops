@@ -97,32 +97,57 @@ site_strata_scenarios <- function(definitions) {
 # strata of the drawn hexagons (default: Ward with k strata). Returns the
 # strata (stratum, jaccard, dissolved) and the stability of each hexagon
 strata_stability <- function(x, stratum, k, n_boot, seed, recluster = NULL) {
+  bootstrap_stability(strata_bootstrap(x, k, n_boot, seed, recluster), stratum, k)
+}
+
+# the resamples of strata_stability(): per resample the drawn hexagons and
+# their new clusters
+strata_bootstrap <- function(x, k, n_boot, seed, recluster = NULL) {
   recluster <- recluster %||% \(drawn) cutree(hclust(dist(x[drawn, ]), method = "ward.D2"), k)
   set.seed(seed)
-  drawn_count <- kept_count <- numeric(nrow(x))
-  boot <- map(seq_len(n_boot), \(b) {
+  map(seq_len(n_boot), \(b) {
     drawn <- sort(unique(sample(nrow(x), nrow(x), replace = TRUE)))
-    new <- recluster(drawn)
-    old <- stratum[drawn]
-    best <- map(seq_len(k), \(s) {
+    list(drawn = drawn, new = recluster(drawn))
+  })
+}
+
+# stability from the resamples of strata_bootstrap(), optionally of merged
+# strata (R/site_selection.R): group, the merged stratum of each of the k
+# strata (default: none merged). Each stratum is matched to its most similar
+# new cluster as above; a merged stratum is matched to the new clusters of
+# its members, and a hexagon stays if its new cluster is one of them
+bootstrap_stability <- function(boot, stratum, k, group = seq_len(k)) {
+  groups <- sort(unique(group))
+  n <- length(stratum)
+  drawn_count <- kept_count <- numeric(n)
+  jaccards <- map(boot, \(b) {
+    old <- stratum[b$drawn]
+    new <- b$new
+    k_new <- max(new)
+    # the most similar new cluster of each stratum
+    best <- map_int(seq_len(k), \(s) {
       a <- old == s
-      if (!any(a)) return(c(NA_real_, NA_real_))
-      jaccard <- map_dbl(seq_len(k), \(c) {
-        b <- new == c
-        sum(a & b) / sum(a | b)
-      })
-      c(max(jaccard), which.max(jaccard))
-    }) |>
-      do.call(what = rbind)
-    match <- best[old, 2]
-    drawn_count[drawn] <<- drawn_count[drawn] + 1
-    kept_count[drawn] <<- kept_count[drawn] + coalesce(new == match, FALSE)
-    best[, 1]
+      if (!any(a)) return(NA_integer_)
+      which.max(map_dbl(seq_len(k_new), \(c) sum(a & new == c) / sum(a | new == c)))
+    })
+    # for each merged stratum: the new clusters matched to its members
+    matched <- matrix(FALSE, length(groups), k_new)
+    for (s in which(!is.na(best))) matched[match(group[s], groups), best[s]] <- TRUE
+    g_old <- match(group[old], groups)
+    kept <- matched[cbind(g_old, new)]
+    drawn_count[b$drawn] <<- drawn_count[b$drawn] + 1
+    kept_count[b$drawn] <<- kept_count[b$drawn] + kept
+    map_dbl(seq_along(groups), \(g) {
+      a <- g_old == g
+      if (!any(a)) return(NA_real_)
+      b_new <- matched[g, new]
+      sum(a & b_new) / sum(a | b_new)
+    })
   }) |>
     do.call(what = rbind)
   list(
-    strata = tibble(stratum = seq_len(k), jaccard = colMeans(boot, na.rm = TRUE),
-                    dissolved = colMeans(boot < 0.5, na.rm = TRUE)),
+    strata = tibble(stratum = groups, jaccard = colMeans(jaccards, na.rm = TRUE),
+                    dissolved = colMeans(jaccards < 0.5, na.rm = TRUE)),
     hexagons = if_else(drawn_count > 0, kept_count / drawn_count, NA_real_)
   )
 }

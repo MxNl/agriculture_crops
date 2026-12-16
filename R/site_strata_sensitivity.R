@@ -1,8 +1,8 @@
 # Sensitivity of the strata to the choices of the method (target
 # strata_sensitivity; plot in plots_strata_sensitivity)
 #
-# The strata of one scenario (site_strata_sensitivity$base) recomputed with
-# one choice changed at a time (site_strata_sensitivity$variants):
+# The strata of the chosen scenario (site_selection_scenario) recomputed
+# with one choice changed at a time (site_strata_sensitivity$variants):
 # - crop_weight: weight of the crop mix (scenario: site_strata_crop_weight)
 # - equal_predictors: every site property weighted equally instead of by its
 #   importance in the models
@@ -35,6 +35,10 @@
 #   variants (without design) in which it keeps its stratum (agreement),
 #   their number (variants), consensus core (stability >= 0.75 and agreement
 #   >= consensus_share; ADR 30)
+# - results/strata/sensitivity/sensitivity_overlap.parquet: method variant x
+#   base hexagon x stratum of the variant: arable weight of the hexagon's
+#   points in it (to recompute the agreement for merged strata,
+#   R/site_selection.R)
 
 # readable label of a variant
 sensitivity_label <- function(v, definitions) {
@@ -56,13 +60,14 @@ compute_strata_sensitivity <- function(site_table, model_data, model_files, site
                                        states) {
   use_context(definitions, legend_file, states)
   settings <- sensitivity$site_strata_sensitivity
-  base_name <- settings$base %||% scenarios$name[1]
+  base_name <- sensitivity$site_selection_scenario
+  stopifnot("site_selection_scenario is not set" = length(base_name) == 1)
   # with the k chosen for the base scenario
   scenario <- scenarios_k(scenarios, site_strata) |> filter(name == base_name)
-  stopifnot("site_strata_sensitivity$base is not a scenario" = nrow(scenario) == 1)
+  stopifnot("site_selection_scenario is not a scenario" = nrow(scenario) == 1)
   if ((scenario$pesticide_weight %||% 0) > 0) {
     stop("The sensitivity does not recompute the pesticide load; choose a base scenario ",
-         "without it (site_strata_sensitivity$base)")
+         "without it (site_selection_scenario)")
   }
   stopifnot("site_strata_sensitivity needs a variant without design: true" =
               !all(map_lgl(settings$variants, \(v) isTRUE(v$design))))
@@ -138,6 +143,11 @@ compute_strata_sensitivity <- function(site_table, model_data, model_files, site
       mutate(variant = v$name)
     # a design variant changes what is clustered: shown, not counted
     design <- isTRUE(v$design)
+    # the arable weight of each base hexagon in the strata of the variant
+    overlap <- d |>
+      inner_join(base$points |> select(point, hex), by = "point") |>
+      summarise(w = sum(w), .by = c(hex, stratum)) |>
+      mutate(variant = v$name, .before = 1)
     list(
       summary = tibble(variant = v$name, label = sensitivity_label(v, definitions),
                        ari = adjusted_rand(d$base_stratum, d$stratum),
@@ -146,7 +156,8 @@ compute_strata_sensitivity <- function(site_table, model_data, model_files, site
       hexagons = r$hexagons |>
         left_join(matched |> select(stratum, colour), by = "stratum") |>
         mutate(variant = v$name),
-      agree = if (!design) agree
+      agree = if (!design) agree,
+      overlap = if (!design) overlap
     )
   })
 
@@ -188,6 +199,8 @@ compute_strata_sensitivity <- function(site_table, model_data, model_files, site
   }
   paths[4] <- "results/strata/sensitivity/sensitivity_consensus.parquet"
   arrow::write_parquet(consensus |> select(-scenario_stratum), paths[4])
+  paths[5] <- "results/strata/sensitivity/sensitivity_overlap.parquet"
+  arrow::write_parquet(map(results, "overlap") |> list_rbind(), paths[5])
   paths
 }
 
@@ -295,7 +308,7 @@ plot_strata_sensitivity <- function(strata_sensitivity, site_strata, scenarios, 
   # land in it
   consensus <- arrow::read_parquet(strata_sensitivity[4])
   medoids <- arrow::read_parquet(paths[str_detect(paths, "strata_medoids\\.parquet$")])
-  min_share <- definitions$checks$consensus_core_min %||% 0.5
+  min_share <- definitions$site_selection$core_min %||% 0.5
   consensus_share <- definitions$site_strata_sensitivity$consensus_share %||% 0.75
   # the method variants count for the core, the design variants not
   n_variants <- sum(!summary$design & summary$variant != "base")
@@ -345,8 +358,8 @@ plot_strata_sensitivity <- function(strata_sensitivity, site_strata, scenarios, 
         "Grey: at the transitions between strata or dependent on a choice of the method. ",
         "Outlined: the typical hexagon of each stratum. ",
         "Field sites placed in the core do not hinge on these choices; a stratum with less than ",
-        "{scales::label_percent()(min_share)} in its core (dashed) is better merged with its ",
-        "neighbour than given a site of its own."
+        "{scales::label_percent()(min_share)} in its core (dashed) is merged with its neighbour ",
+        "in the site selection (plots/10_site_selection) rather than given a site of its own."
       ),
       caption = str_c(
         "Data: DLR CropTypes v2.1 (Asam et al. 2022; Gessner et al. 2025), BGR, SoilGrids 2.0 ",

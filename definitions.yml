@@ -263,12 +263,12 @@ site_strata_scorecard_random: 20
 # (method: kmeans), the crop mix of a period (years: first and last);
 # optional label. design: true marks a variant that changes what is
 # clustered (crop weight, period: choices fixed once for the scenario) rather
-# than how; it is shown but does not count for the consensus core. Set base
-# to the chosen scenario: its consensus core (ADR 30) are the hexagons stable
-# in the bootstrap (>= 0.75) that keep their stratum in at least
-# consensus_share of the method variants (those without design: true)
+# than how; it is shown but does not count for the consensus core. The base
+# is the chosen scenario (site_selection_scenario): its consensus core (ADR
+# 30) are the hexagons stable in the bootstrap (>= 0.75) that keep their
+# stratum in at least consensus_share of the method variants (those without
+# design: true)
 site_strata_sensitivity:
-  base: sandy-loamy-apart
   consensus_share: 0.75
   variants:
     - {name: crop-weight-0.3, crop_weight: 0.3, design: true}
@@ -281,6 +281,18 @@ site_strata_sensitivity:
     - {name: kmeans, method: kmeans}
     - {name: years-2017-2020, years: [2017, 2020], design: true}
     - {name: years-2021-2025, years: [2021, 2025], design: true}
+# field-site selection (R/site_selection.R, ADR 31): the chosen scenario,
+# also the base of the sensitivity (a scenario without a pesticide load, as
+# the sensitivity does not recompute it; change it after the discussion and
+# every step after the scenarios follows)
+site_selection_scenario: sandy-loamy-apart
+# its strata merged one at a time with their neighbour in the tree until each
+# has at least core_min of its arable land in the consensus core (rule 4 of
+# ADR 30), and the number of candidate hexagons per final stratum, those of
+# its core closest to its centre (rule 5)
+site_selection:
+  core_min: 0.5
+  candidates: 5
 # soil-climate regions of the JKI (Boden-Klima-Raeume, Rossberg et al. 2007)
 # for the comparison with the strata: whether to compare (false while the
 # map is not on the fileshare; the JKI geoportal answered HTTP 503 in
@@ -313,7 +325,7 @@ checks:
   strata_min_hexagons: 20        # hexagons of the smallest stratum
   strata_jaccard_min: 0.6        # Hennig (2007): < 0.6 doubtful, < 0.5 dissolved
   strata_unstable_share: 0.25    # arable land in hexagons with stability < 0.5
-  consensus_core_min: 0.5        # share of a stratum in the consensus core (ADR 30)
+  selection_merged_share: 0.5    # share of the strata merged away in the site selection
   pesticide_group_kg_ha: 20      # kg/ha of a crop in one group
   pesticide_crop_kg_ha: 30       # kg/ha of a crop in all groups (and of a stratum)
 # pesticide intensity of the crops from the JKI PAPA surveys (confidential:

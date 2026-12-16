@@ -5,11 +5,12 @@
 - Date: 2026-12-15
 - Code: `R/strata_scorecard.R` (baselines, regionalisations),
   `R/site_strata_sensitivity.R` (consensus core, variant `forest-weights`,
-  design variants), `R/result_checks.R` (check of the consensus core),
+  design variants), `R/site_selection.R` (rules 4 and 5, ADR 31),
+  `R/result_checks.R` (checks of the final strata),
   `R/strata_export.R` (`consensus_core`, `consensus_core_share`);
   `site_strata_scorecard_random`, `site_strata_sensitivity$consensus_share`,
-  `site_strata_sensitivity$variants[]$design`, `checks$consensus_core_min`,
-  `site_regions_k` in `definitions.yml`
+  `site_strata_sensitivity$variants[]$design`, `site_selection_scenario`,
+  `site_selection$core_min`, `site_regions_k` in `definitions.yml`
 
 ## Context
 
@@ -47,7 +48,8 @@ selection about 1 / (1 − c) times as efficient as sites chosen at random.
   rather than the value, as more strata capture more by themselves. The
   csv has the columns `geographic` and `random`.
 - **Consensus core** of the base scenario of the sensitivity analysis
-  (`site_strata_sensitivity$base`, set to the chosen scenario): the
+  (the chosen scenario, `site_selection_scenario`; before ADR 31
+  `site_strata_sensitivity$base`): the
   hexagons stable in the bootstrap (hexagon stability ≥ 0.75) that keep
   their stratum in at least `consensus_share` (75 %) of the method
   variants (those without `design: true`, see Amendment; a
@@ -72,12 +74,13 @@ selection about 1 / (1 − c) times as efficient as sites chosen at random.
   2. Among the scenarios that pass 1: the one that does well on all
      yardsticks of the scorecard; a trade-off is stated.
   3. No stratum used for a site has a bootstrap stability < 0.5.
-  4. Every stratum used for a site has at least `consensus_core_min`
-     (50 %) of its arable land in the consensus core (result check);
-     a stratum below is merged with its neighbour in the tree rather than
-     given a site of its own.
+  4. Every stratum used for a site has at least `site_selection$core_min`
+     (50 %; before ADR 31 `checks$consensus_core_min`) of its arable land
+     in the consensus core; a stratum below is merged with its neighbour in
+     the tree rather than given a site of its own (done by the pipeline
+     since ADR 31).
   5. Field sites are placed in the consensus core, preferably near the
-     typical hexagon (medoid) of the stratum.
+     typical hexagon (medoid) of the stratum (candidates since ADR 31).
 
 ## Consequences
 

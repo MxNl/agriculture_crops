@@ -13,7 +13,7 @@ next to each. The numbers in brackets refer to the decision records in
 | 5 | [`pipeline.mmd`](pipeline.mmd) | the main steps of the targets pipeline and their inputs |
 | 6 | [`site_profiles.mmd`](site_profiles.mmd) | sample of arable pixels, site data, site profiles and overview of the crops |
 | 7 | [`site_models.mmd`](site_models.mmd) | models of the crop locations (GAM, random forest) and their validation |
-| 8 | [`site_strata.mmd`](site_strata.mmd) | strata for the field-site selection, with the pesticide load (PAPA) |
+| 8 | [`site_strata.mmd`](site_strata.mmd) | strata for the field-site selection, with the pesticide load (PAPA), and the selection of candidate sites |
 
 Node types: data (blue cylinders), method steps (grey boxes), criteria such
 as filters and thresholds (yellow hexagons) and results, i.e. plots (green
@@ -36,6 +36,7 @@ traced to where it comes from.
 | D8 | Model results per crop: importance, response curves, out-of-block predictions | created in chart 7 from D7 (ADR 22) |
 | D9 | JKI PAPA surveys: active substance per crop, year and group (confidential) | source data (ADR 26) |
 | D10 | Strata per scenario and their export for the Quarto map | created in chart 8 from D7, D8 and D9 (ADR 24, 26) |
+| D11 | Final strata of the chosen scenario and the candidate hexagons for field sites (`results/selection/`) | created in chart 8 from D10 and the sensitivity (ADR 30, 31) |
 
 The charts use the plot font Noto Sans Display (set in the `config` block
 of each file). Where it is not installed, the browser falls back to its

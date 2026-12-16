@@ -324,7 +324,9 @@ list(
   ),
   # sensitivity of the strata to the choices of the method
   # (R/site_strata_sensitivity.R)
-  tar_target(settings_strata_sensitivity, pick_settings(definitions, "site_strata_sensitivity")),
+  tar_target(settings_strata_sensitivity, pick_settings(definitions, c(
+    "site_strata_sensitivity", "site_selection_scenario"
+  ))),
   tar_target(
     strata_sensitivity,
     compute_strata_sensitivity(site_table, model_data, model_crop, site_strata, strata_scenarios,
@@ -336,6 +338,25 @@ list(
     plots_strata_sensitivity,
     plot_strata_sensitivity(strata_sensitivity, site_strata, strata_scenarios, site_registry,
                             definitions, legend_file, states),
+    format = "file"
+  ),
+  # field sites of the chosen scenario (R/site_selection.R; ADR 30, 31): its
+  # strata merged until each has enough of its arable land in the consensus
+  # core, and candidate hexagons per stratum
+  tar_target(settings_site_selection, pick_settings(definitions, c(
+    "site_selection_scenario", "site_selection", "site_strata_sensitivity",
+    "site_strata_bootstrap", "site_sample_seed", "site_strata_hex_km2"
+  ))),
+  tar_target(
+    site_selection,
+    compute_site_selection(site_strata, strata_scenarios, strata_sensitivity,
+                           settings_site_selection, legend_file, states, site_registry),
+    format = "file"
+  ),
+  tar_target(
+    plots_site_selection,
+    plot_site_selection(site_selection, site_strata, strata_scenarios, site_registry,
+                        definitions, legend_file, states),
     format = "file"
   ),
   # the strata of all scenarios for the interactive map of the Quarto report
@@ -383,11 +404,13 @@ list(
     )
   ) else list(),
   # plausibility checks of the results (R/result_checks.R)
-  tar_target(settings_checks, pick_settings(definitions, c("years", "checks", "site_strata_hex_km2"))),
+  tar_target(settings_checks, pick_settings(definitions, c(
+    "years", "checks", "site_strata_hex_km2", "site_selection"
+  ))),
   tar_target(
     result_checks,
     check_results(model_crop, model_data, site_strata, strata_scenarios, pesticide_intensity,
-                  site_sample_check, settings_checks, legend_file, states, strata_sensitivity),
+                  site_sample_check, settings_checks, legend_file, states, site_selection),
     format = "file"
   ),
   # crop shares compared with what the sites suggest (R/site_residuals.R)

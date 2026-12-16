@@ -1,0 +1,99 @@
+# 31. Site selection: weak strata merged, candidate sites
+
+- Status: accepted
+- Date: 2026-12-16
+- Code: `R/site_selection.R` (targets `site_selection`,
+  `plots_site_selection`), `strata_bootstrap()` and `bootstrap_stability()`
+  in `R/site_strata.R`, `sensitivity_overlap.parquet` in
+  `R/site_strata_sensitivity.R`, the selection checks in
+  `R/result_checks.R`; `site_selection_scenario`, `site_selection$core_min`,
+  `site_selection$candidates`, `checks$selection_merged_share` in
+  `definitions.yml`
+
+## Context
+
+The decision rule of ADR 30 ends with two steps that the pipeline only
+reported: a stratum with less than half of its arable land in the consensus
+core is merged with its neighbour in the tree (rule 4), and the field sites
+are placed in the core near the typical hexagon of the stratum (rule 5). On
+the full data four of the nine strata of sandy-loamy-apart failed rule 4
+(core shares 0.34, 0.38, 0.41 and 0). Merging all of them at once would
+merge too much: a merged stratum often finds its counterpart in the
+method variants, so one merge can lift its neighbour above the limit. The
+choice of the scenario is to be discussed with colleagues, so the steps
+must follow whichever scenario is chosen.
+
+## Decision
+
+- **Chosen scenario** in one setting, `site_selection_scenario`; it is
+  also the base of the sensitivity analysis (replaces
+  `site_strata_sensitivity$base`). Every step after the scenarios
+  (sensitivity, merges, candidates, their plots and checks) follows it. A
+  scenario with a pesticide load cannot be chosen, as the sensitivity does
+  not recompute the load.
+- **Merges one at a time** (rule 4): the stratum with the smallest core
+  share joins its neighbour in the tree of the strata, the stratum Ward
+  clustering would join it with (the smallest increase of the
+  within-stratum variance, n_a n_b / (n_a + n_b) times the squared
+  distance of the centres in the feature space; with sandy and loamy apart
+  within the texture class while it has another stratum). Then the
+  consensus core is recomputed for the merged strata, until every stratum
+  has at least `site_selection$core_min` (0.5) in its core.
+- **The core of a merged stratum** from the same data as before any merge,
+  without new clustering:
+  - bootstrap stability: the same resamples as the scenario (same seed,
+    same reclustering); each stratum is matched to its most similar new
+    cluster, a merged stratum to the new clusters of its members, and a
+    hexagon stays if its new cluster is one of them;
+  - agreement of the method variants: the sensitivity saves, per method
+    variant, the arable weight of each base hexagon in each of its strata
+    (`sensitivity_overlap.parquet`); each variant stratum is matched to the
+    merged stratum it overlaps most.
+  Before any merge both equal those of the scenario and the sensitivity
+  exactly (checked on the test sample).
+- **Final strata** are labelled A, B, ... by arable share, with the strata
+  of the scenario they are made of (`members`, e.g. `4 + 5 + 7 + 9`), and
+  the name and colour of their largest member.
+- **Candidates** (rule 5): per final stratum the `site_selection$candidates`
+  (5) hexagons of its core closest to its centre in the feature space;
+  rank 1 is the typical hexagon of the core. With the position (centre of
+  the hexagon in WGS 84) and the state.
+- Outputs in `results/selection/`, plots in `plots/10_site_selection/`
+  (merge steps; final strata with their core and candidates). The result
+  checks test the final strata (core share, stability) and warn when more
+  than half of the strata are merged away
+  (`checks$selection_merged_share`).
+
+## Consequences
+
+On the test sample (sandy-loamy-apart, 9 strata, 10 bootstrap resamples, 3
+method variants):
+
+- Four merges: 8 (core 0) into 6; 4 (0.40) into 9; 4 + 9 (0.45) into 7;
+  5 (0.49) into 4 + 7 + 9. Five final strata remain, with core shares
+  0.51–0.83 and stabilities 0.56–0.82.
+- The merges cascade: a stratum below the limit that joins a neighbour can
+  pull it below the limit too (4 + 9 at 0.45), and the next weak stratum
+  then joins the grown stratum. On the sample one final stratum
+  (A, loamy, 4 + 5 + 7 + 9) holds 44 % of the arable land. A large stratum
+  is a stratum without a stable inner boundary for the methods, not
+  necessarily a homogeneous one; for a proportional allocation it gets
+  more than one site, which its candidates (spread over the core) allow.
+- Strata are only merged, never split or reclustered, so the final strata
+  remain unions of the scenario's strata, and their profiles and crop mixes
+  can be read from those of their members.
+- Changing `site_selection_scenario` reruns the sensitivity (the
+  expensive part) and the selection; changing `site_selection` reruns only
+  the selection.
+
+## Alternatives considered
+
+- Merging all strata below the limit at once: merges too much, since
+  merges change the core shares of the remaining strata.
+- A smaller k for the scenario instead of merges: reclusters everything,
+  so the strata, their stability and the sensitivity would have to be
+  recomputed and judged again; merging keeps the strata of the chosen
+  scenario and changes only the weak ones.
+- Merging by geographic adjacency: the strata are not contiguous regions,
+  and the tree of the strata is the neighbourhood the clustering itself
+  defines.
