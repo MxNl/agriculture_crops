@@ -70,6 +70,17 @@
 #      the mean absolute difference of as many sites drawn at random
 #      (site_selection$random_sites draws, by arable land)
 
+# column types of the selection tables: the strata ("4 + 9" or "8") and the
+# state codes stay text, also when every value looks like a number
+read_selection <- function(path, kind) {
+  types <- switch(kind,
+    strata = cols(members = col_character(), .default = col_guess()),
+    merges = cols(stratum = col_character(), into = col_character(), .default = col_guess()),
+    candidates = cols(state = col_character(), .default = col_guess())
+  )
+  read_csv(path, col_types = types)
+}
+
 selection_caption <- str_c(
   "Data: DLR CropTypes v2.1 (Asam et al. 2022; Gessner et al. 2025), BGR, SoilGrids 2.0 ",
   "(ISRIC), DWD, Hengl & Parente (2021), KIT. Borders: Natural Earth."
@@ -265,11 +276,11 @@ plot_site_selection <- function(site_selection, representativeness, site_strata,
                                 variables, definitions, legend_file, states) {
   use_context(definitions, legend_file, states)
   start_plot_log()
-  strata <- read_csv(site_selection[1], show_col_types = FALSE)
-  merges <- read_csv(site_selection[2], show_col_types = FALSE)
+  strata <- read_selection(site_selection[1], "strata")
+  merges <- read_selection(site_selection[2], "merges")
   steps <- arrow::read_parquet(site_selection[3])
   hexagons <- arrow::read_parquet(site_selection[4])
-  candidates <- read_csv(site_selection[5], show_col_types = FALSE)
+  candidates <- read_selection(site_selection[5], "candidates")
   scenario_name <- strata$scenario[1]
   core_min <- definitions$site_selection$core_min %||% 0.5
   consensus_share <- definitions$site_strata_sensitivity$consensus_share %||% 0.75
@@ -496,9 +507,9 @@ weighted_median <- function(x, w) {
 compute_selection_representativeness <- function(site_selection, site_table, model_data,
                                                  definitions, legend_file, states, variables) {
   use_context(definitions, legend_file, states)
-  final <- read_csv(site_selection[1], show_col_types = FALSE)
+  final <- read_selection(site_selection[1], "strata")
   hexagons <- arrow::read_parquet(site_selection[4])
-  candidates <- read_csv(site_selection[5], show_col_types = FALSE)
+  candidates <- read_selection(site_selection[5], "candidates")
   table <- arrow::read_parquet(site_table)
   ys <- strata_yardsticks(table, model_data, states, definitions$site_strata_hex_km2,
                           hexagons$hex)
@@ -611,7 +622,7 @@ compute_selection_representativeness <- function(site_selection, site_table, mod
 # the plots of the representativeness (called by plot_site_selection())
 plot_selection_representativeness <- function(site_selection, representativeness, variables,
                                               definitions, scenario_name) {
-  final <- read_csv(site_selection[1], show_col_types = FALSE)
+  final <- read_selection(site_selection[1], "strata")
   profiles <- read_csv(representativeness[1], show_col_types = FALSE)
   captured <- read_csv(representativeness[2], show_col_types = FALSE)
   sites <- read_csv(representativeness[3], show_col_types = FALSE)

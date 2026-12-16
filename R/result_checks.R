@@ -139,8 +139,8 @@ check_results <- function(model_crop, model_data, site_strata, scenarios, pestic
 
   # the final strata of the site selection (ADR 30, 31; R/site_selection.R)
   consensus <- if (length(site_selection) >= 2) {
-    final <- read_csv(site_selection[1], show_col_types = FALSE)
-    merges <- read_csv(site_selection[2], show_col_types = FALSE)
+    final <- read_selection(site_selection[1], "strata")
+    merges <- read_selection(site_selection[2], "merges")
     core_min <- definitions$site_selection$core_min %||% 0.5
     scenario_name <- final$scenario[1]
     scope <- str_c(final$selection_stratum, " (", final$members, ")")
