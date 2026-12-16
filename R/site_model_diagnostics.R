@@ -135,7 +135,7 @@ plot_model_diagnostics <- function(model_files, model_data, variables, definitio
         "{definitions$site_strata_hex_km2} km\u00B2 (the crop share of a region, the scale of ",
         "the strata). A forest R\u00B2 well above the GAM's points to interactions the additive ",
         "GAM misses; a wide spread of the folds to regions the models transfer poorly to. ",
-        "Dispersion: the variance against a binomial one (years at a point are not ",
+        "Dispersion: the variance against a binomial one (years at a sample point are not ",
         "independent; quasibinomial GAM)."
       ),
       caption = caption_models
@@ -268,7 +268,7 @@ plot_model_diagnostics <- function(model_files, model_data, variables, definitio
   # the minimum number of points in proportion to the area (else only the
   # densest arable regions keep their small hexagons)
   scale_min <- pmax(5, round(min_points * scales_km2 / definitions$site_strata_hex_km2))
-  scale_levels <- c("Points", str_glue("{scales_km2} km\u00B2"))
+  scale_levels <- c("Sample points", str_glue("Hexagons ({scales_km2} km\u00B2)"))
   r2_scales <- bind_rows(
     performance |> select(value, r2_gam, r2_forest) |> mutate(scale = scale_levels[1]),
     pmap(list(hex_points, scale_levels[-1], scale_min), \(p, l, m) hexagon_r2(cv, p, m) |>
@@ -298,7 +298,7 @@ plot_model_diagnostics <- function(model_files, model_data, variables, definitio
     scale_y_continuous(limits = c(-0.5, 1), oob = scales::squish) +
     facet_wrap(~model) +
     labs(x = NULL, y = "R\u00B2 on the held-out blocks",
-         title = str_c("R\u00B2 against the scale (large points: all folds, small: each fold; ",
+         title = str_c("R\u00B2 against the scale (large dots: all folds, small: each fold; ",
                        "below \u22120.5 at the lower edge)")) +
     theme_charts() +
     theme(legend.position = "right", plot.title = element_text(size = rel(0.9)))
@@ -328,7 +328,7 @@ plot_model_diagnostics <- function(model_files, model_data, variables, definitio
     scale_x_continuous(labels = scales::label_percent(accuracy = 1)) +
     scale_y_continuous(labels = scales::label_percent(accuracy = 1)) +
     facet_wrap(~class, scales = "free", ncol = 5) +
-    labs(x = "Predicted share of the hexagon (out-of-block)", y = "Observed share",
+    labs(x = str_glue("Predicted share of the hexagon ({definitions$site_strata_hex_km2} km\u00B2, out-of-block)"), y = "Observed share",
          title = str_glue("Calibration of the hexagons of {definitions$site_strata_hex_km2} ",
                           "km\u00B2 (ten bins of equal arable weight)")) +
     theme_charts() +
@@ -342,7 +342,7 @@ plot_model_diagnostics <- function(model_files, model_data, variables, definitio
       subtitle = str_glue(
         "Out-of-block predictions of the spatial cross-validation, summed per hexagon (\u2265 ",
         "{str_flatten_comma(str_c(scale_min, ' (', scales_km2, ' km\u00B2)'))} sample points; ",
-        "small hexagons hold few points, so their observed share is noisy too). A sample point is one field, whose crop also follows the ",
+        "small hexagons hold few sample points, so their observed share is noisy too). A sample point is one field, whose crop also follows the ",
         "farm's rotation and decisions no site property can predict; summed to hexagons, this ",
         "noise averages out and the R\u00B2 shows how well the models reproduce the crop share ",
         "of a region, the scale of the strata (hexagons of {definitions$site_strata_hex_km2} ",
@@ -375,7 +375,8 @@ plot_model_diagnostics <- function(model_files, model_data, variables, definitio
     left_join(moran, by = "value") |>
     left_join(hex_r2 |> select(value, hex_gam = r2_gam), by = "value") |>
     transmute(value, label = fct_inorder(str_c(
-      class, "\nR\u00B2 points ", scales::label_number(accuracy = 0.01)(r2_gam), ", hexagons ",
+      class, "\nR\u00B2 sample points ", scales::label_number(accuracy = 0.01)(r2_gam),
+      "\nR\u00B2 hexagons (", definitions$site_strata_hex_km2, " km\u00B2) ",
       scales::label_number(accuracy = 0.01)(hex_gam), "\nMoran's I ",
       scales::label_number(accuracy = 0.01)(moran)
     )))

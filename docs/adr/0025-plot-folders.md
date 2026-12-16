@@ -18,7 +18,7 @@ analysis, from the crops to the strata and the site selection:
 
 | Folder | Content |
 |---|---|
-| `01_crop_maps` | maps of the top crops |
+| `01_crop_maps` | maps of the top crops; `top_crops_cumulative.png`: cumulative share of the arable area by crop type class |
 | `02_crop_change` | change between the periods |
 | `03_specialty_regions` | specialty crop regions |
 | `04_field_sizes` | field sizes |
@@ -43,6 +43,16 @@ the name), so the figures of one kind sort together:
 `10_site_selection`: `selection-merges_<scenario>.png`,
 `selection-strata_<scenario>.png`, `selection-profiles_<scenario>.png`,
 `selection-representativeness_<scenario>.png`.
+
+The labels of the figures use the same terms throughout:
+
+| Term | Meaning |
+|---|---|
+| sample point | one of the random arable 10 m DLR pixels of the site sample (never a bare "point" or "unit") |
+| 500 m cell | a cell of the crop statistics grid (ADR 3) |
+| hexagon (25 / 100 / 400 km²) | a cell of the map aggregations and strata, always with its size where it is not given in the subtitle |
+| crop type class | a class of the DLR legend |
+| stratum | a group of hexagons of the strata (ADR 24) |
 
 ## Consequences
 

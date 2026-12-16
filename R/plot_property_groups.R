@@ -83,7 +83,7 @@ plot_property_groups <- function(site_table, site_importance, model_data, variab
       title = "Which site properties go together? Groups of correlated properties",
       subtitle = str_c(
         "Correlation of the numeric properties on the arable sample points (Spearman, ",
-        "200,000 points). Properties join where the tree branches meet; a cut at the dashed ",
+        "200,000 sample points). Properties join where the tree branches meet; a cut at the dashed ",
         "line gives the groups (shaded): every pair in a group correlates at least that ",
         "strongly. In bold the property that stands for its group: the one that distinguishes ",
         "the crops most on average (right: the only one of its group used as a predictor, as ",

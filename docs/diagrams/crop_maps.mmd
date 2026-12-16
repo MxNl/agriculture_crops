@@ -29,7 +29,7 @@ flowchart TB
     direction TB
     counts("<b>Ranking · ADR 1, 2, 3</b><br>Pixel counts per class and year"):::step
     crops{{"Crops only: no data, grassland, fruit trees and other use left out"}}:::rule
-    ranked(["Maps of the 6 largest crops (modal class per 500 m cell) and the ranking of the 10 largest by area"]):::out
+    ranked(["Maps of the 6 largest crops (modal class per 500 m cell), the ranking of the 10 largest by area and the cumulative arable area share by crop type class (why 8 crops in the site models)"]):::out
     counts --> crops --> ranked
   end
 

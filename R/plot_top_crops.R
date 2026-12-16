@@ -8,6 +8,8 @@
 #   columns = rank
 # - plots/01_crop_maps/top<ranking_top_n>_crops_germany_<first>-<last>_ranking.png: ranked
 #   alluvial chart of crop rank and area over all years
+# - plots/01_crop_maps/top_crops_cumulative.png and results/top_crops_cumulative.csv:
+#   see plot_top_crops_cumulative() below
 #
 # Facet labels are filled with the crop's legend colour so a crop can be
 # followed across years and ranks.
@@ -378,4 +380,122 @@ plot_top_crops_maps <- function(croptypes_files, pixel_count_files, definitions,
   )
 
   logged_plots()
+}
+
+# Why the site models and strata use the site_map_crops largest crops: the
+# arable crop type classes (no permanent crops, no grassland) ranked by their
+# mean area over all years, with their cumulative share of the arable area.
+# Thin lines: each year with the classes in the overall order. Light target
+# plots_top_crops_cumulative (pixel counts only, no maps).
+#
+# Outputs:
+# - plots/01_crop_maps/top_crops_cumulative.png
+# - results/top_crops_cumulative.csv: crop, value, rank, area_km2 (mean over
+#   the years), area_share, cumulative_share, cumulative_share_min and _max
+#   (over the years), in_site_models
+plot_top_crops_cumulative <- function(pixel_count_files, definitions, legend_file) {
+  use_context(definitions, legend_file)
+  start_plot_log()
+  n_site <- definitions$site_map_crops
+
+  counts <- map(years, count_classes) |>
+    list_rbind() |>
+    filter(value %in% arable_values)
+  ranked <- counts |>
+    group_by(value, class, colour) |>
+    summarise(area_km2 = mean(area_km2), .groups = "drop") |>
+    arrange(desc(area_km2)) |>
+    mutate(
+      rank = row_number(),
+      area_share = area_km2 / sum(area_km2),
+      cumulative_share = cumsum(area_share)
+    )
+  per_year <- counts |>
+    inner_join(ranked |> select(value, rank), by = "value") |>
+    arrange(year, rank) |>
+    group_by(year) |>
+    mutate(cumulative_share = cumsum(area_km2) / sum(area_km2)) |>
+    ungroup()
+  spread <- per_year |>
+    group_by(rank) |>
+    summarise(
+      cumulative_share_min = min(cumulative_share),
+      cumulative_share_max = max(cumulative_share)
+    )
+
+  table <- ranked |>
+    left_join(spread, by = "rank") |>
+    transmute(
+      crop = class, value, rank, area_km2, area_share, cumulative_share,
+      cumulative_share_min, cumulative_share_max, in_site_models = rank <= n_site
+    )
+  dir.create("results", showWarnings = FALSE)
+  write_csv(table, "results/top_crops_cumulative.csv")
+
+  share_n <- ranked$cumulative_share[n_site]
+  gain_next <- ranked$area_share[n_site + 1]
+  label_n <- str_glue(
+    "{n_site} crop type classes: {scales::label_percent(accuracy = 1)(share_n)} ",
+    "of the arable area\nthe {scales::label_ordinal()(n_site + 1)} adds ",
+    "{scales::label_percent(accuracy = 0.1)(gain_next)}"
+  )
+  axis_labels <- ranked |>
+    mutate(label = str_glue("{rank} {class}")) |>
+    pull(label)
+
+  plot <- ggplot(ranked, aes(x = rank)) +
+    annotate(
+      "rect", xmin = 0.5, xmax = n_site + 0.5, ymin = -Inf, ymax = Inf,
+      fill = "grey93"
+    ) +
+    geom_col(
+      aes(y = area_share, fill = colour), width = 0.7,
+      alpha = if_else(ranked$rank <= n_site, 1, 0.45)
+    ) +
+    geom_line(
+      data = per_year, aes(y = cumulative_share, group = year),
+      colour = "grey55", linewidth = 0.3
+    ) +
+    geom_line(aes(y = cumulative_share), linewidth = 1) +
+    geom_point(aes(y = cumulative_share), size = 2.2) +
+    geom_vline(xintercept = n_site + 0.5, linetype = "dashed", colour = "grey30") +
+    annotate(
+      "text", x = n_site + 0.65, y = share_n - 0.1, label = label_n,
+      hjust = 0, size = 3.8, lineheight = 0.95, family = plot_font
+    ) +
+    scale_fill_identity() +
+    scale_x_continuous(
+      breaks = ranked$rank, labels = axis_labels, expand = expansion(add = 0.3)
+    ) +
+    scale_y_continuous(
+      labels = scales::label_percent(), limits = c(0, 1),
+      breaks = seq(0, 1, 0.2), expand = expansion(mult = c(0, 0.02))
+    ) +
+    labs(
+      title = str_glue(
+        "The {n_site} largest crop type classes cover most of Germany's arable land"
+      ),
+      subtitle = str_glue(
+        "Arable crop type classes of DLR CropTypes (no permanent crops, no grassland) ",
+        "ranked by their mean area {min(years)}\u2013{max(years)}. Bars: share of each class ",
+        "in the arable area; line: cumulative share (thin lines: each year, with the ",
+        "classes in the same order). The shaded classes are those of the site models ",
+        "and strata; each further class adds ",
+        "{scales::label_percent(accuracy = 0.1)(gain_next)} or less."
+      ),
+      caption = str_remove(caption, " Borders: Natural Earth\\."),
+      x = "Crop type class (rank by mean area)",
+      y = "Share of the arable area"
+    ) +
+    theme_charts() +
+    theme(
+      panel.grid.major.x = element_blank(),
+      axis.text.x = element_text(angle = 40, hjust = 1)
+    )
+
+  save_plot(
+    "plots/01_crop_maps/top_crops_cumulative.png", plot,
+    width = 11, height = 7.5, dpi = 300, bg = "white"
+  )
+  c(logged_plots(), "results/top_crops_cumulative.csv")
 }

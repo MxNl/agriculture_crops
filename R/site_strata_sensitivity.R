@@ -349,7 +349,7 @@ plot_strata_sensitivity <- function(strata_sensitivity, site_strata, scenarios, 
         "Consensus core (coloured): hexagons stable in the bootstrap (\u2265 0.75 of ",
         "{definitions$site_strata_bootstrap} resamplings) that keep their stratum in at least ",
         "{scales::label_percent()(consensus_share)} of the {n_variants} method variants of the ",
-        "sensitivity analysis (most of their arable points in a stratum matched to theirs)",
+        "sensitivity analysis (most of their sample points in a stratum matched to theirs)",
         if (length(design_labels) > 0) {
           str_c("; not counted, as they change what is clustered rather than how: ",
                 str_to_lower(str_flatten_comma(design_labels)))

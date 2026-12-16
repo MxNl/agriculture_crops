@@ -55,7 +55,7 @@ plot_site_overview <- function(site_importance, site_profiles, site_regions, var
     "H\u00DCK250, SQR1000), SoilGrids 2.0 (ISRIC), DWD, Hengl & Parente (2021), KIT."
   )
   sample_text <- str_glue(
-    "{scales::label_comma()(definitions$site_sample_n)} random arable 10 m pixels, ",
+    "{scales::label_comma()(definitions$site_sample_n)} sample points (random arable 10 m pixels), ",
     "weighted by their years with a crop ({min(years)}\u2013{max(years)})"
   )
   info <- variables |> select(variable = name, short, group, type)
@@ -416,9 +416,9 @@ plot_site_overview <- function(site_importance, site_profiles, site_regions, var
     labs(
       title = "How many site regions?",
       subtitle = str_glue(
-        "k-means with k regions on a subsample of 50,000 arable points. Silhouette: how much ",
-        "closer a point is to its own region than to the nearest other one (\u22121 to 1), ",
-        "the mean of 5,000 points; the chosen k ({str_flatten(diagnostics$k[diagnostics$chosen], ' and ')}) ",
+        "k-means with k regions on a subsample of 50,000 sample points. Silhouette: how much ",
+        "closer a sample point is to its own region than to the nearest other one (\u22121 to 1), ",
+        "the mean of 5,000 sample points; the chosen k ({str_flatten(diagnostics$k[diagnostics$chosen], ' and ')}) ",
         "marked. The share of the variance ",
         "between the regions always grows with k."
       ),

@@ -120,7 +120,7 @@ plot_site_residuals <- function(site_residuals, definitions, legend_file, states
     labs(
       title = "Where are crops grown more or less than their sites suggest?",
       subtitle = str_glue(
-        "Expected share: each arable point gets its crop's share in its site type ",
+        "Expected share: each sample point gets its crop's share in its site type ",
         "({definitions$site_types_k} types of similar soil, terrain, climate and hydrology, ",
         "k-means) over all of Germany. Colour: observed / expected per hexagon of ",
         "{definitions$site_residual_hex_km2} km\u00B2 (with \u2265 {min_points} sample points); ",

@@ -22,7 +22,7 @@
 # know nothing of the data) and random partitions (mean of
 # site_strata_scorecard_random draws: what any k strata capture by chance). The existing
 # regionalisations (soil-climate and CEPI regions, where compared) and the
-# site regions of this project (k-means of the arable points on their site
+# site regions of this project (k-means of the sample points on their site
 # properties, R/site_overview.R; each hexagon in the region of most of its
 # arable land) are scored as further rows, with the same baselines at their
 # number of regions. A share c captured means a stratified site selection about
@@ -262,7 +262,7 @@ strata_scorecard <- function(site_table, model_data, site_strata, scenarios, def
           str_c("; dark grey: regionalisations (",
                 str_flatten_comma(c(
                   if (length(site_region_rows) > 0) {
-                    "site regions: k-means of the arable points on their site properties"
+                    "site regions: k-means of the sample points on their site properties"
                   },
                   map_chr(names(regions), \(kind) reference_regions(kind)$name)
                 )), ")")

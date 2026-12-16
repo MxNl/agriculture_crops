@@ -62,8 +62,8 @@ plot_site_profiles <- function(site_profiles, variables, category_labels, defini
     "SoilGrids 2.0 (ISRIC), DWD, Hengl & Parente (2021), KIT."
   )
   sample_text <- str_glue(
-    "{scales::label_comma()(definitions$site_sample_n)} random arable 10 m ",
-    "pixels, each weighted by its years with the crop ",
+    "{scales::label_comma()(definitions$site_sample_n)} sample points (random arable 10 m ",
+    "pixels), each weighted by its years with the crop ",
     "({min(years)}\u2013{max(years)})"
   )
 

@@ -80,7 +80,7 @@ compute_site_profiles <- function(site_table, variables, definitions, legend_fil
     # variables without values at most points (e.g. a wrong CRS or nodata
     # value of a source) are left out; build_site_table() warns about them
     if (sum(!is.na(x)) < 0.5 * length(x)) {
-      message("Site profiles: ", var, " left out, values at < 50% of the points")
+      message("Site profiles: ", var, " left out, values at < 50% of the sample points")
       next
     }
     wq <- quantile_function(x)

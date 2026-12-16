@@ -135,7 +135,7 @@ plot_strata_structure_scenario <- function(paths, scenario, colours, variables, 
     scale_colour_manual(values = colours) +
     labs(x = str_glue("PC 1 ({scales::label_percent(accuracy = 1)(pc_share[1])})"),
          y = str_glue("PC 2 ({scales::label_percent(accuracy = 1)(pc_share[2])})"),
-         title = "The hexagons on the first two principal components") +
+         title = str_glue("The hexagons ({definitions$site_strata_hex_km2} km\u00B2) on the first two principal components")) +
     theme_charts() +
     theme(plot.title = element_text(size = rel(0.9)))
 

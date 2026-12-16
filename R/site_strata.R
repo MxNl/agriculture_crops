@@ -525,7 +525,7 @@ plot_site_strata <- function(site_strata, scenario, palette, variables, definiti
     str_glue("Sandy and loamy apart: the hexagons first split into sandy (mean sand \u2265 ",
              "{definitions$site_strata_texture_sand}%, SoilGrids 0\u201330 cm) and loamy, then ",
              "{scenario$k_sandy} and {scenario$k_loamy} strata within (purity: share of the ",
-             "stratum's arable points in its class). ")
+             "stratum's sample points in its texture class). ")
   } else {
     ""
   }
@@ -766,7 +766,8 @@ plot_site_strata <- function(site_strata, scenario, palette, variables, definiti
     scale_fill_identity() +
     scale_colour_manual(
       values = legend_colours, drop = FALSE,
-      name = "Stability of the hexagon (shades of the stratum's colour; grey: other strata)",
+      name = str_glue("Stability of the hexagon ({definitions$site_strata_hex_km2} km\u00B2; ",
+                      "shades of the stratum's colour; grey: other strata)"),
       guide = guide_legend(override.aes = list(size = 6), title.position = "top")
     ) +
     coord_sf(datum = NA) +

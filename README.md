@@ -18,7 +18,11 @@ The methods are documented as architecture decision records in
 
 - `plots/`: the figures, in numbered folders by topic (ADR 25), from
   `01_crop_maps` to `10_site_selection`
-- `results/`: tables and rasters of the analyses, e.g. the site table,
+- `results/`: tables and rasters of the analyses, e.g. the arable crop
+  type classes ranked by their mean area with their cumulative share of the
+  arable area (`results/top_crops_cumulative.csv`, plot
+  `plots/01_crop_maps/top_crops_cumulative.png`: why the site models and
+  strata use the `site_map_crops` largest, ADR 2), the site table,
   the models (`results/models/`), the strata per scenario
   (`results/strata/<scenario>/`) and their sensitivity to the choices of the
   method with the consensus core of the chosen scenario

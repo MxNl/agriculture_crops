@@ -471,6 +471,11 @@ list(
     format = "file"
   ),
   tar_target(
+    plots_top_crops_cumulative,
+    plot_top_crops_cumulative(pixel_counts, definitions, legend_file),
+    format = "file"
+  ),
+  tar_target(
     plots_crop_change,
     plot_crop_change(change_stats, pixel_counts, definitions, legend_file, states),
     format = "file"
