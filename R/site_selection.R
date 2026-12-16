@@ -361,8 +361,16 @@ plot_site_selection <- function(site_selection, representativeness, site_strata,
                           hjust = 0, size = 3, show.legend = FALSE) +
     geom_text(aes(x = 0.015, label = label), data = absorbed, hjust = 0, size = 2.8,
               colour = "grey55", fontface = "italic") +
-    geom_curve(aes(x = x, xend = x, y = from, yend = to), data = arrows,
+    # the bow always to the right, away from the bars: geom_curve bends to
+    # the right of its direction with a negative curvature, so the arrows
+    # going down (to a lower row) bend with -0.6 and those going up with 0.6
+    geom_curve(aes(x = x, xend = x, y = from, yend = to),
+               data = arrows |> filter(as.integer(to) < as.integer(from)),
                curvature = -0.6, linewidth = 0.7, colour = "grey15",
+               arrow = arrow(length = unit(0.09, "inches"), type = "closed")) +
+    geom_curve(aes(x = x, xend = x, y = from, yend = to),
+               data = arrows |> filter(as.integer(to) > as.integer(from)),
+               curvature = 0.6, linewidth = 0.7, colour = "grey15",
                arrow = arrow(length = unit(0.09, "inches"), type = "closed")) +
     scale_fill_identity() +
     scale_colour_manual(values = c(`TRUE` = "grey60", `FALSE` = "grey10")) +
@@ -758,7 +766,9 @@ plot_selection_representativeness <- function(site_selection, representativeness
            direction = if_else(difference_sd < 0, "lower", "higher"),
            kind = factor(kind, levels = c("site", "crop"),
                          labels = c("Site properties", "Crops")),
-           label = fct_reorder(label, -distance))
+           # left of the random mean: closer to Germany than random sites
+           gain = distance - random_abs_difference_sd,
+           label = fct_reorder(label, -gain))
   n_closer <- sum(sites_data$closer)
   key_typical <- c(`TRUE` = "typical sites: closer than the random mean",
                    `FALSE` = "typical sites: farther")
@@ -768,8 +778,12 @@ plot_selection_representativeness <- function(site_selection, representativeness
     geom_segment(aes(x = random_q10, xend = random_q90, yend = label,
                      linetype = str_glue("{k_final} random hexagons: middle 80% of the draws")),
                  colour = "grey85", linewidth = 2.6, lineend = "round") +
-    geom_point(aes(x = random_abs_difference_sd, shape = str_glue("{k_final} random hexagons: mean")), size = 4,
-               colour = "grey45") +
+    geom_point(aes(x = random_abs_difference_sd,
+                   shape = str_glue("{k_final} random hexagons: mean")),
+               size = 5, colour = "grey25") +
+    # lollipops from the random mean to the typical sites
+    geom_segment(aes(x = random_abs_difference_sd, xend = distance, yend = label,
+                     colour = key_typical[as.character(closer)]), linewidth = 0.8) +
     geom_point(aes(x = distance, fill = key_typical[as.character(closer)]), shape = 21,
                size = 3, colour = "white", stroke = 0.5) +
     geom_text(aes(x = distance, label = direction), data = sites_data |> filter(!closer),
@@ -780,15 +794,17 @@ plot_selection_representativeness <- function(site_selection, representativeness
     scale_shape_manual(values = 124, name = NULL, guide = guide_legend(order = 2)) +
     scale_fill_manual(values = set_names(c(definitions$specialty_colour, "grey15"), key_typical),
                       name = NULL, guide = guide_legend(order = 3)) +
+    scale_colour_manual(values = set_names(c(definitions$specialty_colour, "grey15"), key_typical),
+                        name = NULL, guide = guide_legend(order = 3)) +
     scale_x_continuous(limits = c(0, max(c(sites_data$distance, sites_data$random_q90)) * 1.12),
                        expand = expansion(mult = c(0, 0.02))) +
     labs(x = "Distance of the mean from the German mean (standard deviations of the hexagons)",
          y = NULL,
          title = str_glue("Are the {k_final} typical sites a good sample of Germany?"),
          subtitle = str_glue(
-           "Less is better. Closer than the mean of {k_final} random hexagons ({n_random} draws) for ",
-           "{n_closer} of {nrow(sites_data)}\nproperties and crops; \"lower\", \"higher\": the typical ",
-           "sites than Germany.")) +
+           "Less is better: a stem to the left, the typical sites are closer to Germany than random ",
+           "hexagons\n({n_random} draws), for {n_closer} of {nrow(sites_data)} properties and crops; ",
+           "\"lower\", \"higher\": the typical sites than Germany.")) +
     theme_charts() +
     theme(panel.grid.major.y = element_blank(), plot.title = element_text(size = rel(0.9)),
           plot.subtitle = element_text(size = rel(0.75), colour = "grey35", hjust = 0.5,
