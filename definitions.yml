@@ -293,12 +293,17 @@ site_selection_scenario: sandy-loamy-apart
 # many random hexagons as final strata, the reference for how well the
 # typical sites represent Germany; core_min_sensitivity: the values of
 # core_min for which the merges are also run, to show whether the final
-# strata hinge on the threshold (selection-core-min plot)
+# strata hinge on the threshold (selection-core-min plot);
+# representativeness_exclude: site properties left out of the comparison of
+# the typical sites with Germany (the slope aspect: averaged over a hexagon
+# close to 0 everywhere, so tiny differences read as many standard
+# deviations)
 site_selection:
   core_min: 0.5
   candidates: 5
   random_sites: 200
   core_min_sensitivity: [0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7]
+  representativeness_exclude: [eastness, northness]
 # soil-climate regions of the JKI (Boden-Klima-Raeume, Rossberg et al. 2007)
 # for the comparison with the strata: whether to compare (false while the
 # map is not on the fileshare; the JKI geoportal answered HTTP 503 in

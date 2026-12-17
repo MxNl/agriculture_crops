@@ -85,7 +85,11 @@ must follow whichever scenario is chosen.
     share, against as many hexagons drawn at random
     (`site_selection$random_sites`, 200 draws): the distance of their
     mean from the German mean against the mean and the middle 80% of the
-    distances of the random draws;
+    distances of the random draws. Without the properties of
+    `site_selection$representativeness_exclude` (eastness and northness:
+    the slope aspect averaged over a hexagon is close to 0 everywhere, so
+    the spread between the hexagons is tiny and small differences read as
+    many standard deviations; dropped after the full run);
   - every candidate as the typical site of its stratum
     (`selection_candidate_sites.csv`, selection-candidates plot): the
     difference of its hexagon from the German mean per property and crop,
@@ -162,9 +166,10 @@ On the full run (sandy-loamy-apart, 9 strata):
   properties too.
 - The typical sites are closer to the German mean than the mean of the
   random draws for 23 of 27 properties and crops. Farther: eastness and
-  northness (slope aspect: with five sites on mostly flat arable land
-  close to noise; eastness the only one beyond the middle 80% of the
-  draws), potatoes (within the draws) and the CEC (about 0.7 standard
+  northness (slope aspect: all typical sites about one standard deviation
+  west- and south-facing, an artefact of the tiny spread of the aspect
+  averaged over a hexagon, hence left out of this comparison since),
+  potatoes (within the draws) and the CEC (about 0.7 standard
   deviations lower than Germany, at the edge of the draws). A lower CEC
   means less sorption, so the sites lean to the vulnerable side for
   leaching; the selection-candidates plot shows which site causes it and

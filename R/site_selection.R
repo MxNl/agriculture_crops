@@ -681,8 +681,12 @@ compute_selection_representativeness <- function(site_selection, site_table, mod
   )
 
   # 3. the typical sites (rank 1) against Germany, and as many random sites
+  # without the properties of site_selection$representativeness_exclude
+  # (the slope aspect: averaged over a hexagon close to 0 everywhere, so
+  # tiny differences read as many standard deviations)
   hv <- h |> mutate(across(all_of(crop_cols), \(x) x^2))
-  columns <- c(predictors, crop_cols)
+  columns <- setdiff(c(predictors, crop_cols),
+                     unlist(definitions$site_selection$representativeness_exclude))
   germany <- map_dbl(columns, \(n) weighted.mean(hv[[n]], hv$base))
   spread <- map_dbl(columns, \(n) sqrt(sum(hv$base * (hv[[n]] - weighted.mean(hv[[n]], hv$base))^2) /
                                          sum(hv$base)))
@@ -925,6 +929,14 @@ plot_selection_representativeness <- function(site_selection, representativeness
           strip.text.y = element_text(face = "bold", angle = 0, hjust = 0),
           legend.position = "bottom", legend.box = "vertical", legend.spacing.y = unit(0, "pt"),
           legend.margin = margin(0, 0, 0, 0))
+  excluded <- unlist(definitions$site_selection$representativeness_exclude)
+  excluded_text <- if (length(excluded) > 0) {
+    str_c(" (without ", str_flatten_comma(str_to_lower(coalesce(
+      variables$short[match(excluded, variables$name)], excluded)),
+                                          " and "),
+          ": the slope aspect averaged over a hexagon is close to 0 everywhere, so tiny ",
+          "differences would read as many standard deviations)")
+  } else ""
   plot_represent <- (plot_capture | plot_sites) +
     plot_layout(widths = c(1, 1.2)) +
     plot_annotation(
@@ -936,7 +948,7 @@ plot_selection_representativeness <- function(site_selection, representativeness
         "sites (rank 1 of the candidates) taken as a sample of Germany: the mean of each site ",
         "property (normal scores) and crop share over them, each site weighted by the arable share ",
         "of its stratum, and how far it lies from the German mean, against as many hexagons drawn ",
-        "at random by arable land."
+        "at random by arable land{excluded_text}."
       ),
       caption = selection_caption,
       theme = theme_charts()
