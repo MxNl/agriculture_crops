@@ -766,9 +766,7 @@ plot_selection_representativeness <- function(site_selection, representativeness
            direction = if_else(difference_sd < 0, "lower", "higher"),
            kind = factor(kind, levels = c("site", "crop"),
                          labels = c("Site properties", "Crops")),
-           # left of the random mean: closer to Germany than random sites
-           gain = distance - random_abs_difference_sd,
-           label = fct_reorder(label, -gain))
+           label = fct_reorder(label, -distance))
   n_closer <- sum(sites_data$closer)
   key_typical <- c(`TRUE` = "typical sites: closer than the random mean",
                    `FALSE` = "typical sites: farther")
@@ -781,8 +779,8 @@ plot_selection_representativeness <- function(site_selection, representativeness
     geom_point(aes(x = random_abs_difference_sd,
                    shape = str_glue("{k_final} random hexagons: mean")),
                size = 5, colour = "grey25") +
-    # lollipops from the random mean to the typical sites
-    geom_segment(aes(x = random_abs_difference_sd, xend = distance, yend = label,
+    # lollipops from 0: the distance of the typical sites from Germany
+    geom_segment(aes(x = 0, xend = distance, yend = label,
                      colour = key_typical[as.character(closer)]), linewidth = 0.8) +
     geom_point(aes(x = distance, fill = key_typical[as.character(closer)]), shape = 21,
                size = 3, colour = "white", stroke = 0.5) +
@@ -802,9 +800,9 @@ plot_selection_representativeness <- function(site_selection, representativeness
          y = NULL,
          title = str_glue("Are the {k_final} typical sites a good sample of Germany?"),
          subtitle = str_glue(
-           "Less is better: a stem to the left, the typical sites are closer to Germany than random ",
-           "hexagons\n({n_random} draws), for {n_closer} of {nrow(sites_data)} properties and crops; ",
-           "\"lower\", \"higher\": the typical sites than Germany.")) +
+           "Shorter is better. A dot left of the random mean: the typical sites are closer to Germany ",
+           "than random\nhexagons ({n_random} draws), for {n_closer} of {nrow(sites_data)} properties ",
+           "and crops; \"lower\", \"higher\": the typical sites than Germany.")) +
     theme_charts() +
     theme(panel.grid.major.y = element_blank(), plot.title = element_text(size = rel(0.9)),
           plot.subtitle = element_text(size = rel(0.75), colour = "grey35", hjust = 0.5,
