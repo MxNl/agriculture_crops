@@ -76,7 +76,8 @@ read_selection <- function(path, kind) {
   types <- switch(kind,
     strata = cols(members = col_character(), .default = col_guess()),
     merges = cols(stratum = col_character(), into = col_character(), .default = col_guess()),
-    candidates = cols(state = col_character(), .default = col_guess())
+    candidates = cols(state = col_character(), .default = col_guess()),
+    core_min = cols(members = col_character(), .default = col_guess())
   )
   read_csv(path, col_types = types)
 }
@@ -147,43 +148,85 @@ compute_site_selection <- function(site_strata, scenarios, strata_sensitivity, d
     list(hexagons = hex_table, strata = strata)
   }
 
-  group <- seq_len(k)
-  members <- \(g) str_flatten(which(group == g), " + ")
-  steps <- list()
-  merges <- list()
-  repeat {
-    state <- evaluate(group)
-    step <- length(steps) + 1
-    steps[[step]] <- state$strata |> mutate(step = step, members = map_chr(group, members))
-    weak <- state$strata |> filter(core_share < core_min) |> arrange(core_share)
-    if (nrow(weak) == 0 || nrow(state$strata) == 1) break
-    g <- weak$group[1]
-    hex_group <- group[hexagons$stratum]
-    others <- setdiff(state$strata$group, g)
-    # sandy and loamy apart: a neighbour of the same texture class, if any
-    if (apart) {
-      sandy_group <- \(s) mean(sandy[hex_group == s]) >= 0.5
-      same <- others[map_lgl(others, \(s) sandy_group(s) == sandy_group(g))]
-      if (length(same) > 0) others <- same
-    }
-    # Ward: the increase of the within-stratum variance by the merge
-    a <- hex_group == g
-    cost <- map_dbl(others, \(s) {
-      b <- hex_group == s
-      sum(a) * sum(b) / (sum(a) + sum(b)) *
-        sum((colMeans(x[a, , drop = FALSE]) - colMeans(x[b, , drop = FALSE]))^2)
-    })
-    into <- others[which.min(cost)]
-    # (computed before tibble(), whose column into would mask the variable)
-    share_into <- state$strata$core_share[state$strata$group == into]
-    merges[[step]] <- tibble(
-      step = step, stratum = members(g), core_share = weak$core_share[1],
-      into = members(into), core_share_into = share_into, cost = min(cost)
-    )
-    message(str_glue("site selection: stratum {members(g)} (core {round(weak$core_share[1], 2)}) ",
-                     "merged with {members(into)}"))
-    group[group %in% c(g, into)] <- min(g, into)
+  # evaluate() of a grouping, computed once (the merges for several core_min
+  # pass the same groupings)
+  evaluated <- new.env()
+  evaluate_once <- \(group) {
+    key <- str_flatten(group, ",")
+    if (is.null(evaluated[[key]])) evaluated[[key]] <- evaluate(group)
+    evaluated[[key]]
   }
+
+  # merge, one step at a time, the stratum with the smallest core share below
+  # core_min into its neighbour in the tree of the strata
+  merge_strata <- function(core_min, verbose = FALSE) {
+    group <- seq_len(k)
+    members <- \(g) str_flatten(which(group == g), " + ")
+    steps <- list()
+    merges <- list()
+    repeat {
+      state <- evaluate_once(group)
+      step <- length(steps) + 1
+      steps[[step]] <- state$strata |> mutate(step = step, members = map_chr(group, members))
+      weak <- state$strata |> filter(core_share < core_min) |> arrange(core_share)
+      if (nrow(weak) == 0 || nrow(state$strata) == 1) break
+      g <- weak$group[1]
+      hex_group <- group[hexagons$stratum]
+      others <- setdiff(state$strata$group, g)
+      # sandy and loamy apart: a neighbour of the same texture class, if any
+      if (apart) {
+        sandy_group <- \(s) mean(sandy[hex_group == s]) >= 0.5
+        same <- others[map_lgl(others, \(s) sandy_group(s) == sandy_group(g))]
+        if (length(same) > 0) others <- same
+      }
+      # Ward: the increase of the within-stratum variance by the merge
+      a <- hex_group == g
+      cost <- map_dbl(others, \(s) {
+        b <- hex_group == s
+        sum(a) * sum(b) / (sum(a) + sum(b)) *
+          sum((colMeans(x[a, , drop = FALSE]) - colMeans(x[b, , drop = FALSE]))^2)
+      })
+      into <- others[which.min(cost)]
+      # (computed before tibble(), whose column into would mask the variable)
+      share_into <- state$strata$core_share[state$strata$group == into]
+      merges[[step]] <- tibble(
+        step = step, stratum = members(g), core_share = weak$core_share[1],
+        into = members(into), core_share_into = share_into, cost = min(cost)
+      )
+      if (verbose) {
+        message(str_glue("site selection: stratum {members(g)} (core ",
+                         "{round(weak$core_share[1], 2)}) merged with {members(into)}"))
+      }
+      group[group %in% c(g, into)] <- min(g, into)
+    }
+    list(group = group, members = members, steps = steps, merges = merges, state = state,
+         step = step)
+  }
+
+  chosen <- merge_strata(core_min, verbose = TRUE)
+  group <- chosen$group
+  members <- chosen$members
+  steps <- chosen$steps
+  merges <- chosen$merges
+  state <- chosen$state
+  step <- chosen$step
+  chosen_members <- map_chr(state$strata$group, members)
+
+  # sensitivity: the final strata for other values of core_min
+  core_min_values <- sort(unique(c(as.numeric(settings$core_min_sensitivity %||%
+                                                c(0.4, 0.45, 0.5, 0.55, 0.6)), core_min)))
+  core_min_strata <- map(core_min_values, \(value) {
+    run <- if (value == core_min) chosen else merge_strata(value)
+    run$state$strata |>
+      transmute(core_min = value, members = map_chr(group, run$members),
+                arable_share = base / sum(base), hexagons, core_share, stability = jaccard)
+  }) |>
+    list_rbind() |>
+    mutate(k_final = n(), .by = core_min) |>
+    mutate(chosen = core_min == .env$core_min,
+           # the same final strata as with the chosen value
+           same_as_chosen = setequal(members, .env$chosen_members), .by = core_min)
+
   # unmerged: the stability as in the scenario
   if (step == 1 && max(abs(state$hexagons$stability - hexagons$stability), na.rm = TRUE) > 1e-9) {
     warning("The bootstrap of the site selection differs from that of scenario ", scenario_name)
@@ -256,7 +299,7 @@ compute_site_selection <- function(site_strata, scenarios, strata_sensitivity, d
   dir.create("results/selection", showWarnings = FALSE, recursive = TRUE)
   out <- file.path("results/selection", c(
     "selection_strata.csv", "selection_merges.csv", "selection_steps.parquet",
-    "selection_hexagons.parquet", "selection_candidates.csv"
+    "selection_hexagons.parquet", "selection_candidates.csv", "selection_core_min.csv"
   ))
   write_csv(strata, out[1], na = "")
   write_csv(merges |> mutate(across(c(core_share, core_share_into), \(v) round(v, 3)),
@@ -269,6 +312,9 @@ compute_site_selection <- function(site_strata, scenarios, strata_sensitivity, d
                                            agreement, core, distance),
                        out[4])
   write_csv(candidates, out[5], na = "")
+  write_csv(core_min_strata |>
+              mutate(across(c(arable_share, core_share, stability), \(v) round(v, 3))),
+            out[6], na = "")
   out
 }
 
@@ -497,7 +543,53 @@ plot_site_selection <- function(site_selection, representativeness, site_strata,
   save_plot(str_glue("plots/10_site_selection/selection-strata_{scenario_name}.png"),
             plot_final, width = 18, height = 11, dpi = 300, bg = "white")
 
-  # 3. what the final strata stand for, and how well they represent Germany
+  # 3. the final strata for other values of core_min: one row per value, the
+  # final strata side by side by their arable share (ordered by their first
+  # stratum of the scenario, so the same strata line up)
+  core_min_strata <- read_selection(site_selection[6], "core_min") |>
+    mutate(first = member_first(members), colour = colours[member_largest(members)],
+           row = factor(percent(core_min), levels = rev(percent(sort(unique(core_min)))))) |>
+    arrange(core_min, first) |>
+    mutate(end = cumsum(arable_share), start = end - arable_share, .by = core_min)
+  core_min_rows <- core_min_strata |>
+    distinct(core_min, row, k_final, chosen, same_as_chosen) |>
+    mutate(text = str_c(k_final, " strata",
+                        case_when(chosen ~ " (chosen)", same_as_chosen ~ " (as chosen)",
+                                  .default = "")))
+  plot_core_min <- core_min_strata |>
+    ggplot(aes(y = row)) +
+    geom_rect(aes(xmin = start, xmax = end, ymin = as.integer(row) - 0.38,
+                  ymax = as.integer(row) + 0.38, fill = colour),
+              colour = "white", linewidth = 0.8) +
+    geom_text(aes(x = (start + end) / 2, label = str_c(members, "\n", percent(core_share))),
+              data = core_min_strata |> filter(arable_share >= 0.05),
+              size = 2.8, lineheight = 0.9, colour = "white", fontface = "bold") +
+    geom_text(aes(x = 1.02, label = text, fontface = if_else(chosen, "bold", "plain")),
+              data = core_min_rows, hjust = 0, size = 3.2, colour = "grey20") +
+    scale_fill_identity() +
+    scale_x_continuous(labels = scales::label_percent(), breaks = seq(0, 1, 0.25),
+                       limits = c(0, 1.25), expand = expansion(0)) +
+    labs(x = "Share of the arable land", y = "Threshold: share of a stratum's arable land in the core",
+         title = str_glue("Do the final strata hinge on the threshold of the consensus core? ",
+                          "({scenario_name})"),
+         subtitle = str_glue(
+           "The merges of rule 4 run for each threshold: a stratum with less than core_min of its ",
+           "arable land in the consensus core joins its neighbour in the tree, until every ",
+           "stratum has at least core_min. Each row: the final strata for that threshold, side by ",
+           "side by their share of the arable land, labelled with the strata of the scenario they ",
+           "join and the share of their arable land in the core; colour: their largest stratum ",
+           "of the scenario. The chosen threshold is {percent(core_min)}; where the neighbouring ",
+           "rows show the same strata, the result does not hinge on its exact value."
+         ),
+         caption = selection_caption) +
+    theme_charts() +
+    theme(panel.grid.major.y = element_blank(), panel.grid.minor = element_blank(),
+          axis.text.y = element_text(face = "bold"))
+  save_plot(str_glue("plots/10_site_selection/selection-core-min_{scenario_name}.png"),
+            plot_core_min, width = 13, height = 2.5 + 0.55 * nrow(core_min_rows), dpi = 300,
+            bg = "white")
+
+  # 4. what the final strata stand for, and how well they represent Germany
   plot_selection_representativeness(site_selection, representativeness, variables, definitions,
                                     scenario_name)
   logged_plots()

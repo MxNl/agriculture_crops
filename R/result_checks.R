@@ -161,7 +161,22 @@ check_results <- function(model_crop, model_data, site_strata, scenarios, pestic
         nrow(merges) / k > limits$selection_merged_share,
         str_c("> ", limits$selection_merged_share),
         "many strata hinge on the choices of the method: fewer strata (k) for the scenario? (selection_merges.csv)"
-      )
+      ),
+      if (length(site_selection) >= 6) {
+        # the tested values of core_min next to the chosen one, and whether
+        # their final strata differ from the chosen
+        core_min_rows <- read_selection(site_selection[6], "core_min") |>
+          distinct(core_min, k_final, same_as_chosen) |>
+          arrange(core_min)
+        i <- which(core_min_rows$core_min == core_min)
+        neighbours <- core_min_rows[intersect(c(i - 1, i + 1), seq_len(nrow(core_min_rows))), ]
+        check_rows(
+          str_glue("selection: final strata at the neighbouring values of core_min [{scenario_name}]"),
+          str_c(neighbours$core_min, ": ", neighbours$k_final, " strata", collapse = "; "),
+          sum(!neighbours$same_as_chosen), sum(!neighbours$same_as_chosen) > 0, "> 0",
+          "the final strata hinge on the exact threshold of the consensus core (selection-core-min plot)"
+        )
+      }
     )
   } else tibble()
 

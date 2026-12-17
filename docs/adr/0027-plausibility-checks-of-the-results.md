@@ -36,6 +36,7 @@ the log of `tar_make()`. The limits are in `definitions.yml` (`checks`):
 | selection: share of a final stratum in the consensus core | < `site_selection$core_min` (0.5) | still hinges on the method after the merges (ADR 31) |
 | selection: stability of a final stratum | < 0.5 | dissolves in the bootstrap (rule 3, ADR 30) |
 | selection: share of the strata merged away | > 50 % | many strata hinge on the method: fewer strata for the scenario? (ADR 31) |
+| selection: final strata at the neighbouring values of core_min | > 0 values with other final strata | the final strata hinge on the exact threshold of the core (ADR 31) |
 | pesticides: kg/ha of a crop and group | < 0 or > 20 | unit or area of the PAPA amounts |
 | pesticides: kg/ha of a crop, and load of a stratum | > 30 | as above |
 

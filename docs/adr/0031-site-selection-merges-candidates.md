@@ -9,6 +9,7 @@
   `R/result_checks.R`, `strata_yardsticks()` in `R/strata_scorecard.R`;
   `site_selection_scenario`, `site_selection$core_min`,
   `site_selection$candidates`, `site_selection$random_sites`,
+  `site_selection$core_min_sensitivity`,
   `checks$selection_merged_share` in
   `definitions.yml`
 
@@ -41,6 +42,16 @@ must follow whichever scenario is chosen.
   within the texture class while it has another stratum). Then the
   consensus core is recomputed for the merged strata, until every stratum
   has at least `site_selection$core_min` (0.5) in its core.
+- **Sensitivity to `core_min`:** the threshold of 50 % is a convention
+  (the majority of a stratum's arable land robust to the choices of the
+  method), not a value from the literature: Hennig (2007) gives limits for
+  the stability of a whole cluster, not for the share of its robust
+  members, and the core share also depends on the two thresholds of the
+  core (0.75). So the merges also run for the values of
+  `site_selection$core_min_sensitivity` (0.30–0.70 in steps of 0.05),
+  from the same cores (`selection_core_min.csv`, selection-core-min plot),
+  and a result check warns when the neighbouring values give other final
+  strata than the chosen one.
 - **The core of a merged stratum** from the same data as before any merge,
   without new clustering:
   - bootstrap stability: the same resamples as the scenario (same seed,
@@ -112,6 +123,15 @@ method variants):
   a large merged stratum is represented by a single hexagon. A choice
   between robustness (merging) and representativeness (more strata, or
   more sites in large strata) remains, and the plots show both.
+- The sensitivity to `core_min` on the sample: 8 final strata for 0.30–0.40,
+  6 for 0.45, 5 for 0.50, 3 for 0.55–0.60 and 2 for 0.65–0.70. The final
+  strata hinge on the exact threshold: around 0.5 several strata lie
+  just above or below it (5 at 0.49, 2 and 6 + 8 at 0.51). The result
+  check flags this; the choice of the threshold then has to be argued
+  from the purpose (how many sites, how robust each must be), with the
+  plot showing what each value gives. What does not change: the sandy
+  strata 1 and 3 stay apart from the loamy ones up to 0.60, and the
+  loamy strata 4, 5, 7 and 9 are the first to merge.
 - Strata are only merged, never split or reclustered, so the final strata
   remain unions of the scenario's strata, and their profiles and crop mixes
   can be read from those of their members.
