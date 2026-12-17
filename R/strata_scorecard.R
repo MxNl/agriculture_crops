@@ -31,8 +31,9 @@
 # - results/strata/strata_scorecard.csv: scenario (or regionalisation), k,
 #   measure, value, geographic and random (the baselines at the same k)
 # - plots/09_strata/strata-scorecard.png: the rows sorted by the gain over
-#   the geographic baseline, summed over site properties, crop mix and
-#   connectedness (the yardsticks every row has)
+#   the geographic baseline, summed over site properties and crop mix
+#   (rule 1 of ADR 30), each captured share with its gain in brackets, the
+#   scenario of the site selection marked
 
 # the share of the variance of each column of v between the groups g,
 # weighted by w
@@ -197,22 +198,27 @@ strata_scorecard <- function(site_table, model_data, site_strata, scenarios, def
   region_names <- c(map_chr(names(regions), \(kind) reference_regions(kind)$name),
                     if (length(site_region_rows) > 0) "site regions")
   # rows sorted by the gain over the geographic baseline with the same k,
-  # summed over the yardsticks every row has (site properties, crop mix,
-  # connectedness; the pesticide load is missing without the PAPA data and
-  # the target of one scenario, the stability is missing for the
-  # regionalisations and has no baseline): the gain, not the value, as more
-  # strata capture more by themselves; the best at the top
+  # summed over site properties and crop mix (the yardsticks of rule 1 of ADR
+  # 30, which every row has; the pesticide load is missing without the PAPA
+  # data and the target of one scenario; connectedness is a trade-off for
+  # rule 2, not a ranking: compact regions are connected by construction, so every row loses about
+  # the same there): the gain, not the value, as more strata capture more by
+  # themselves; the best at the top. The scenario of the site selection is
+  # marked
+  signed <- scales::label_number(accuracy = 0.01, style_positive = "plus",
+                                 style_negative = "minus")
+  chosen_name <- definitions$site_selection_scenario %||% NA_character_
   ranking <- scores |>
-    filter(measure %in% c("site", "crops", "connectedness")) |>
+    filter(measure %in% c("site", "crops")) |>
     summarise(gain = sum(value - geographic), .by = c(scenario, k)) |>
     arrange(desc(gain)) |>
-    mutate(label = str_c(scenario, " (k = ", k, ", gain ",
-                         scales::label_number(accuracy = 0.01, style_positive = "plus",
-                                              style_negative = "minus")(gain), ")"))
+    mutate(label = str_c(scenario, " (k = ", k, ", gain ", signed(gain), ")",
+                         if_else(scenario %in% chosen_name, " \u25C0 chosen", "")))
   plot_data <- scores |>
     left_join(ranking |> select(scenario, k, label), by = c("scenario", "k")) |>
     mutate(
       label = factor(label, levels = rev(ranking$label)),
+      captured = measure %in% c("site", "crops", "pesticides"),
       measure = factor(measure, levels = names(measure_labels), labels = measure_labels),
       # the best scenario per measure (not the regionalisations)
       fill = case_when(scenario %in% region_names ~ "region",
@@ -233,13 +239,16 @@ strata_scorecard <- function(site_table, model_data, site_strata, scenarios, def
     geom_point(aes(x, shape = baseline), data = baselines, size = 3.2, stroke = 0.9,
                colour = "grey10") +
     # the value right of the bar and of the baseline marks, so no mark crosses it
+    # and the gain over the geographic mark for the captured shares
     geom_text(aes(x = pmax(value, geographic, random, na.rm = TRUE) + 0.025,
-                  label = scales::label_number(accuracy = 0.01)(value)), hjust = 0, size = 3.2,
-              family = plot_font, colour = "grey20") +
+                  label = str_c(scales::label_number(accuracy = 0.01)(value),
+                                if_else(captured & !is.na(geographic),
+                                        str_c(" (", signed(value - geographic), ")"), ""))),
+              hjust = 0, size = 3.2, family = plot_font, colour = "grey20") +
     scale_fill_manual(values = c(other = "grey70", best = definitions$specialty_colour,
                                  region = "grey45")) +
     scale_shape_manual(values = c(124, 1), name = "Baselines with the same k") +
-    scale_x_continuous(limits = c(-0.03, 1.2), breaks = c(0, 0.5, 1), expand = expansion(0)) +
+    scale_x_continuous(limits = c(-0.03, 1.35), breaks = c(0, 0.5, 1), expand = expansion(0)) +
     facet_wrap(~measure, nrow = 1) +
     labs(
       x = NULL, y = NULL,
@@ -255,9 +264,13 @@ strata_scorecard <- function(site_table, model_data, site_strata, scenarios, def
         "as sites chosen at random (0.4: 1.7). Stability: mean Jaccard index of the strata in ",
         definitions$site_strata_bootstrap, " bootstrap reclusterings (> 0.75 stable, < 0.5 ",
         "dissolved). Connectedness: the share of neighbouring hexagons in the same stratum. ",
-        "Sorted by the gain over the geographic mark, summed over site properties, crop mix ",
-        "and connectedness (the yardsticks every row has; the gain, as more strata capture ",
-        "more by themselves). Highlighted: the best scenario per yardstick",
+        "In brackets: the gain over the geographic mark. Sorted by the gain summed over site ",
+        "properties and crop mix (rule 1 of ADR 30; the gain, as more strata capture more by ",
+        "themselves; connectedness is a trade-off, not a ranking: compact regions are connected by ",
+        "construction). Gains a few hundredths apart do not rank the scenarios: among those ",
+        "close at the top the scenario of the site selection (\u25C0 chosen) was chosen by ",
+        "rule 2, doing well on all yardsticks, with its trade-off stated. Highlighted: the best ",
+        "scenario per yardstick",
         if (length(region_names) > 0) {
           str_c("; dark grey: regionalisations (",
                 str_flatten_comma(c(

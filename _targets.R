@@ -384,7 +384,8 @@ list(
   # against baselines and the regionalisations compared (ADR 30)
   tar_target(settings_strata_scorecard, pick_settings(definitions, c(
     "years", "site_strata_hex_km2", "site_strata_bootstrap", "site_sample_seed",
-    "site_strata_scorecard_random", "specialty_colour", "bkr_field", "cepi_field"
+    "site_strata_scorecard_random", "specialty_colour", "bkr_field", "cepi_field",
+    "site_selection_scenario"
   ))),
   tar_target_raw(
     "strata_scorecard_plots",

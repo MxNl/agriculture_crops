@@ -42,11 +42,19 @@ selection about 1 / (1 − c) times as efficient as sites chosen at random.
     baselines at their number of regions.
   The scorecard marks the baselines on each bar and sorts the rows by the
   gain over the geographic baseline (value minus baseline), summed over
-  site properties, crop mix and connectedness (the yardsticks every row
-  has: the pesticide load needs the PAPA data and is the target of one
-  scenario, the regionalisations have no bootstrap stability); the gain
-  rather than the value, as more strata capture more by themselves. The
-  csv has the columns `geographic` and `random`.
+  site properties and crop mix, the yardsticks of rule 1 below (the
+  pesticide load needs the PAPA data and is the target of one scenario,
+  the regionalisations have no bootstrap stability); the gain rather than
+  the value, as more strata capture more by themselves. Each captured
+  share shows its gain in brackets, e.g. 0.43 (+0.11). Connectedness was
+  first summed in as well and is now left out of the sort: rule 1 does not
+  use it, and compact regions are connected by construction, so its gain
+  is a near-constant penalty that only shuffles rows a few hundredths
+  apart (a trade-off for rule 2, not a ranking). The scenario of the site
+  selection (`site_selection_scenario`) is marked on its row: gains a few
+  hundredths apart do not rank the scenarios, and among those close at the
+  top it was chosen by rule 2. The csv has the columns `geographic` and
+  `random`.
 - **Consensus core** of the base scenario of the sensitivity analysis
   (the chosen scenario, `site_selection_scenario`; before ADR 31
   `site_strata_sensitivity$base`): the
