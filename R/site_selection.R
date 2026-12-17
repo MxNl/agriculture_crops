@@ -710,12 +710,35 @@ compute_selection_representativeness <- function(site_selection, site_table, mod
     random_q90 = apply(random, 2, quantile, 0.9)
   )
 
+  # 4. every candidate as the typical site of its stratum: the difference of
+  # its hexagon from the German mean per property and crop, and the
+  # difference of the typical sites if it replaced the rank 1 of its stratum
+  # (the weighted mean shifts by the weight of the stratum times the change)
+  weights <- set_names(typical$arable_share / sum(typical$arable_share),
+                       typical$selection_stratum)
+  rows_candidates <- match(candidates$hex, hv$hex)
+  rows_own_typical <- rows_typical[match(candidates$selection_stratum, typical$selection_stratum)]
+  w_candidates <- unname(weights[candidates$selection_stratum])
+  candidate_sites <- map(seq_along(columns), \(j) {
+    value <- hv[[columns[j]]][rows_candidates]
+    own_typical <- hv[[columns[j]]][rows_own_typical]
+    tibble(selection_stratum = candidates$selection_stratum, rank = candidates$rank,
+           hex = candidates$hex, weight = w_candidates, kind = sites$kind[j],
+           variable = columns[j], label = sites$label[j],
+           difference_sd = (value - germany[j]) / spread[j],
+           typical_difference_sd_if_chosen =
+             (estimate[j] + w_candidates * (value - own_typical) - germany[j]) / spread[j])
+  }) |>
+    list_rbind()
+
   dir.create("results/selection", showWarnings = FALSE, recursive = TRUE)
   out <- file.path("results/selection", c("selection_profiles.csv", "selection_capture.csv",
-                                          "selection_sites.csv"))
+                                          "selection_sites.csv", "selection_candidate_sites.csv"))
   write_csv(profiles |> mutate(across(where(is.double), \(x) signif(x, 4))), out[1], na = "")
   write_csv(captured |> mutate(value = round(value, 3)), out[2], na = "")
   write_csv(sites |> mutate(across(where(is.double), \(x) signif(x, 4))), out[3], na = "")
+  write_csv(candidate_sites |> mutate(across(where(is.double), \(x) signif(x, 4))), out[4],
+            na = "")
   out
 }
 
@@ -921,4 +944,88 @@ plot_selection_representativeness <- function(site_selection, representativeness
   save_plot(str_glue("plots/10_site_selection/selection-representativeness_{scenario_name}.png"),
             plot_represent, width = 16, height = 4.5 + 0.24 * nrow(sites), dpi = 300,
             bg = "white")
+
+  # 3. the candidates as typical sites: which site pulls the mean of the
+  # typical sites away from Germany, and would another candidate of its
+  # stratum do better
+  candidate_sites <- read_csv(representativeness[4], show_col_types = FALSE,
+                              col_types = cols(selection_stratum = col_character(),
+                                               .default = col_guess()))
+  random_mean <- set_names(sites$random_abs_difference_sd, sites$variable)
+  strip <- \(stratum, weight) str_c(stratum, " (weight ", percent(weight), ")")
+  candidate_data <- candidate_sites |>
+    mutate(strip = fct_reorder(strip(selection_stratum, weight), selection_stratum,
+                               .fun = first),
+           column = if_else(rank == 1, "1 typical", as.character(rank)),
+           kind = factor(kind, levels = c("site", "crop"),
+                         labels = c("Site properties", "Crops")),
+           # rows as in the representativeness plot: the farthest at the top
+           label = factor(label, levels = rev(levels(sites_data$label))))
+  swaps <- candidate_data |>
+    summarise(closer = sum(abs(typical_difference_sd_if_chosen) <= random_mean[variable],
+                           na.rm = TRUE),
+              .by = c(strip, column, rank, selection_stratum))
+  plot_swaps <- swaps |>
+    ggplot(aes(column, closer)) +
+    geom_col(aes(fill = if_else(rank == 1, colours[selection_stratum], "grey75")),
+             width = 0.7) +
+    geom_text(aes(label = closer), vjust = -0.3, size = 2.8, colour = "grey20") +
+    geom_hline(yintercept = n_closer, linetype = "dashed", linewidth = 0.3,
+               colour = "grey30") +
+    scale_fill_identity() +
+    scale_y_continuous(limits = c(0, nrow(sites) * 1.15), expand = expansion(0)) +
+    facet_grid(. ~ strip, scales = "free_x", space = "free_x") +
+    labs(x = NULL, y = NULL,
+         title = str_glue(
+           "If this candidate were the typical site of its stratum: properties and crops ",
+           "(of {nrow(sites)}) on which the typical sites are closer to Germany than random")) +
+    theme_charts() +
+    theme(panel.grid.major.x = element_blank(), axis.text.y = element_blank(),
+          panel.grid.major.y = element_blank(), plot.title = element_text(size = rel(0.85)),
+          strip.text = element_text(face = "bold"))
+  plot_cells <- candidate_data |>
+    ggplot(aes(column, label, fill = pmax(pmin(difference_sd, 2), -2))) +
+    geom_tile(colour = "white", linewidth = 0.4) +
+    geom_tile(data = candidate_data |> filter(rank == 1), fill = NA, colour = "grey10",
+              linewidth = 0.35) +
+    geom_text(aes(label = scales::label_number(accuracy = 0.1, style_negative = "minus")(
+                    difference_sd),
+                  colour = abs(difference_sd) > 1.2),
+              size = 2.3, show.legend = FALSE) +
+    scale_colour_manual(values = c(`TRUE` = "white", `FALSE` = "grey15")) +
+    scico::scale_fill_scico(palette = "vik", limits = c(-2, 2), breaks = c(-2, -1, 0, 1, 2),
+                            labels = c("\u2264 \u22122", "\u22121", "0", "1", "\u2265 2"),
+                            name = "Hexagon against\nGermany (SD)") +
+    facet_grid(kind ~ strip, scales = "free", space = "free") +
+    labs(x = "Candidate (rank in its stratum: 1 the typical hexagon, the closest to the centre)",
+         y = NULL,
+         title = str_glue(
+           "Each candidate against the German mean, in standard deviations of the hexagons; ",
+           "framed: the typical sites (rows as in the representativeness plot, the farthest ",
+           "on top)")) +
+    theme_charts() +
+    theme(panel.grid = element_blank(), plot.title = element_text(size = rel(0.85)),
+          strip.text.x = element_text(face = "bold"),
+          strip.text.y = element_text(face = "bold", angle = 0, hjust = 0),
+          legend.position = "right")
+  plot_candidates <- (plot_swaps / plot_cells) +
+    plot_layout(heights = c(3, nrow(sites))) +
+    plot_annotation(
+      title = str_glue("Which site pulls the typical sites away from Germany, and would another candidate do better? ({scenario_name})"),
+      subtitle = str_glue(
+        "The mean of the typical sites weights each by the arable share of its stratum (weight), ",
+        "so a site of a large stratum far from Germany pulls the mean most. Below: each ",
+        "candidate's hexagon against the German mean (site properties as normal scores, crops ",
+        "as shares). Above: how many of the {nrow(sites)} properties and crops would be closer ",
+        "to Germany than the mean of {n_random} random draws (dashed: the typical sites, ",
+        "{n_closer}) if this candidate replaced the typical site of its stratum, the other ",
+        "strata kept. Lower ranks lie farther from the centre of their stratum: a better ",
+        "sample of Germany can cost typicality for the stratum."
+      ),
+      caption = selection_caption,
+      theme = theme_charts()
+    )
+  save_plot(str_glue("plots/10_site_selection/selection-candidates_{scenario_name}.png"),
+            plot_candidates, width = 4.5 + 0.55 * n_distinct(candidate_data$hex),
+            height = 4 + 0.24 * nrow(sites) + 2.5, dpi = 300, bg = "white")
 }

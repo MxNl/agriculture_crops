@@ -85,11 +85,23 @@ must follow whichever scenario is chosen.
     share, against as many hexagons drawn at random
     (`site_selection$random_sites`, 200 draws): the distance of their
     mean from the German mean against the mean and the middle 80% of the
-    distances of the random draws.
+    distances of the random draws;
+  - every candidate as the typical site of its stratum
+    (`selection_candidate_sites.csv`, selection-candidates plot): the
+    difference of its hexagon from the German mean per property and crop,
+    and the difference of the typical sites if it replaced the rank 1 of
+    its stratum, the other strata kept (the weighted mean shifts by the
+    weight of the stratum times the change). It shows which site pulls the
+    mean away from Germany and whether a lower-ranked candidate, farther
+    from the centre of its stratum, would be a better sample of Germany:
+    a trade-off between typicality for the stratum and representativeness
+    for Germany that the pipeline shows but does not decide (rank 1 stays
+    the typical site).
 - Outputs in `results/selection/`, plots in `plots/10_site_selection/`
   (merge steps, with a row per stratum of the scenario in every step and an
   arrow from the stratum merged to the one it joins; final strata with
-  their core and candidates; profiles; representativeness). The result
+  their core and candidates; profiles; representativeness; the
+  candidates as typical sites). The result
   checks test the final strata (core share, stability) and warn when more
   than half of the strata are merged away
   (`checks$selection_merged_share`).
@@ -132,6 +144,31 @@ method variants):
   plot showing what each value gives. What does not change: the sandy
   strata 1 and 3 stay apart from the loamy ones up to 0.60, and the
   loamy strata 4, 5, 7 and 9 are the first to merge.
+On the full run (sandy-loamy-apart, 9 strata):
+
+- The sensitivity to `core_min`: 8 final strata at 0.30, 7 at 0.35, 6 at
+  0.40, 5 for 0.45–0.60 and 4 for 0.65–0.70. Unlike on the sample, the
+  chosen 0.5 lies in the middle of a range with the same final strata
+  (1 + 2, 3, 4, 5 + 8, 6 + 7 + 9, with core shares 0.78, 0.94, 0.72, 0.64
+  and 0.81), so the result does not hinge on the exact threshold. Below
+  0.45 the weak cores split off again (1 at 0.34, 8 at 0.38, 6 + 9 at
+  0.45); from 0.65 on 4 joins 5 + 8 (0.85 together), so 5 + 8, the
+  stratum with the weakest core, is the first to go with a stricter
+  threshold.
+- The merges cost a part of the separation: the 9 strata capture 0.41 of
+  the site and 0.42 of the crop differences, the 5 final strata 0.32 and
+  0.30, against 0.26 and 0.16 for 5 compact regions; unlike on the sample
+  the final strata stay above the geographic baseline for the site
+  properties too.
+- The typical sites are closer to the German mean than the mean of the
+  random draws for 23 of 27 properties and crops. Farther: eastness and
+  northness (slope aspect: with five sites on mostly flat arable land
+  close to noise; eastness the only one beyond the middle 80% of the
+  draws), potatoes (within the draws) and the CEC (about 0.7 standard
+  deviations lower than Germany, at the edge of the draws). A lower CEC
+  means less sorption, so the sites lean to the vulnerable side for
+  leaching; the selection-candidates plot shows which site causes it and
+  which candidate would avoid it.
 - Strata are only merged, never split or reclustered, so the final strata
   remain unions of the scenario's strata, and their profiles and crop mixes
   can be read from those of their members.
