@@ -71,8 +71,8 @@ data-driven regions with expert labels).
   `top-crops_all-years_k08`, is the reference of the colours. Compared
   (`site_strata_comparisons`, 16 pairs): neighbouring k of a crop set, the
   crop sets at the same k, and the two periods of each scenario.
-- Two levels, sandy and loamy soils (`sandy_loamy_apart: {sandy, loamy}`
-  in a scenario; `sandy-loamy-apart`, the strata split 3 : 5): as the PLAP sites are
+- Two levels, sandy and loamy soils (`sandy_loamy_apart: arable` in a
+  scenario, `sandy-loamy-apart`; first a fixed split 3 : 5, see below): as the PLAP sites are
   chosen on sandy and loamy soils, the hexagons are first split by the mean
   sand content of their arable points (SoilGrids, 0–30 cm) at
   `site_strata_texture_sand` (50 %), the trough between the two modes of
@@ -82,7 +82,20 @@ data-driven regions with expert labels).
   with "Sandy" or "Loamy", and the purity of each stratum (share of its
   arable points in its class) in the legend. Stability by reclustering
   within the classes; the diagnostics over k split k between the classes in
-  the scenario's proportion. Weighting the texture properties more was
+  the same proportion. **The split of the strata** between the classes
+  follows their share of the arable land (arable weight of the sandy
+  hexagons; k sandy strata = round(k × share), at least one per class), so
+  a sandy and a loamy stratum stand for about the same arable area. It
+  replaces the fixed proportion 3 : 5 (`{sandy: 3, loamy: 5}`, still
+  possible), which was set by hand when every scenario had k = 8 (40 % of
+  the points sandy: 3.2 of 8) and was not argued in this ADR; once k came
+  from the data (ADR 28) it was applied as a proportion, so the 9 strata
+  of the full run split 3 + 6, fewer sandy strata than the about 40 %
+  sandy arable land gives (round(9 × 0.40) = 4 + 5). The split also enters
+  the silhouette of each k, so it can move the k chosen: on the test
+  sample (42 % sandy) 4 + 5 at k = 9 separates worse (silhouette 0.148
+  against 0.155 for 3 + 6), and the data now choose k = 8, split 3 + 5.
+  Weighting the texture properties more was
   considered but not chosen: Ward still cuts a continuous gradient, so
   strata could mix sandy and loamy hexagons. SoilGrids smooths the texture
   at 250 m; the topsoil texture of the BÜK200 (KA5) would be more accurate

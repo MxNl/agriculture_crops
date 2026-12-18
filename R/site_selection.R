@@ -105,7 +105,7 @@ compute_site_selection <- function(site_strata, scenarios, strata_sensitivity, d
   stopifnot(identical(features$hex, hexagons$hex))
   x <- as.matrix(select(features, -hex))
   k <- scenario$k
-  apart <- !is.na(scenario$k_sandy)
+  apart <- isTRUE(scenario$apart)
   sandy <- hexagons$texture %in% "sandy"
 
   # the resamples of the scenario's bootstrap (same seed, same reclustering)

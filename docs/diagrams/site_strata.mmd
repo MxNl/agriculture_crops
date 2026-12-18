@@ -52,7 +52,7 @@ flowchart TB
   subgraph cluster [" "]
     direction TB
     ward("<b>Strata · ADR 24, 28</b><br>Ward clustering; k from the data: the silhouette peak with the highest silhouette up to 12"):::step
-    apart{{"Sandy and loamy apart: hexagons with ≥ 50 % sand first split off, the strata split in the proportion 3 : 5"}}:::rule
+    apart{{"Sandy and loamy apart: hexagons with ≥ 50 % sand first split off, the strata split by their share of the arable land"}}:::rule
     diag("Silhouette, bootstrap stability of the strata and hexagons (50 reclusterings)"):::step
     ward --> diag
     apart --> diag

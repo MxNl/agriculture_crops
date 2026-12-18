@@ -155,7 +155,7 @@ scenario_label <- function(scenario, definitions) {
   period <- if (!identical(as.integer(years), as.integer(range(definitions$years)))) {
     str_c(", ", str_flatten(years, "\u2013"))
   }
-  strata <- if (!is.na(scenario$k_sandy %||% NA)) {
+  strata <- if (isTRUE(scenario$apart)) {
     str_c("sandy and loamy apart, ", scenario$k_sandy, " + ", scenario$k_loamy, " strata")
   } else {
     str_c(scenario$k, " strata")

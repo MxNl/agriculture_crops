@@ -148,7 +148,8 @@ method variants):
   plot showing what each value gives. What does not change: the sandy
   strata 1 and 3 stay apart from the loamy ones up to 0.60, and the
   loamy strata 4, 5, 7 and 9 are the first to merge.
-On the full run (sandy-loamy-apart, 9 strata):
+On the full run (sandy-loamy-apart, 9 strata, split 3 sandy + 6 loamy
+before the split by the share of the arable land of ADR 24):
 
 - The sensitivity to `core_min`: 8 final strata at 0.30, 7 at 0.35, 6 at
   0.40, 5 for 0.45–0.60 and 4 for 0.65–0.70. Unlike on the sample, the

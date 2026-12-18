@@ -2,11 +2,12 @@
 # a similar site and a similar crop mix (targets site_strata, one branch per
 # scenario of site_strata_scenarios; plots in plots_site_strata).
 #
-# Sandy and loamy apart (scenario setting sandy_loamy_apart: {sandy,
-# loamy}): the hexagons first split into sandy (mean sand content >=
+# Sandy and loamy apart (scenario setting sandy_loamy_apart: arable): the
+# hexagons first split into sandy (mean sand content >=
 # site_strata_texture_sand, SoilGrids 0-30 cm) and loamy, then Ward within
-# each class with its own number of strata, as the PLAP sites are chosen on
-# sandy and loamy soils.
+# each class, as the PLAP sites are chosen on sandy and loamy soils; the k
+# strata split between the classes in proportion to their arable land (a
+# fixed proportion with sandy_loamy_apart: {sandy, loamy}).
 #
 # Scenarios: the crops (the site_map_crops largest plus extra_crops, e.g.
 # potatoes and vegetables for their high pesticide pressure) and their
@@ -68,11 +69,14 @@ site_strata_scenarios <- function(definitions) {
     # every site property weighted equally instead of by its importance for
     # the crops (a site-only reference independent of the crop models)
     equal_predictors = isTRUE(sc$equal_predictors),
-    # sandy and loamy apart (sandy_loamy_apart: {sandy: k_sandy, loamy:
-    # k_loamy}): the hexagons first split into sandy and loamy, then the
-    # strata are split between them in the proportion k_sandy : k_loamy
-    k_sandy = as.integer(sc$sandy_loamy_apart$sandy %||% NA),
-    k_loamy = as.integer(sc$sandy_loamy_apart$loamy %||% NA),
+    # sandy and loamy apart: the hexagons first split into sandy and loamy,
+    # then the strata are split between them in proportion to their arable
+    # land (sandy_loamy_apart: arable), or in a fixed proportion
+    # (sandy_loamy_apart: {sandy: k_sandy, loamy: k_loamy}); after
+    # compute_site_strata() scenarios_k() fills in the k of each class
+    apart = !is.null(sc$sandy_loamy_apart),
+    k_sandy = as.integer(if (is.list(sc$sandy_loamy_apart)) sc$sandy_loamy_apart$sandy else NA),
+    k_loamy = as.integer(if (is.list(sc$sandy_loamy_apart)) sc$sandy_loamy_apart$loamy else NA),
     # the number of strata: fixed by the scenario, else (NA) from the data
     k = as.integer(sc$k %||% NA),
     # the weight of the crop mix, else site_strata_crop_weight (0: site only)
@@ -202,7 +206,7 @@ scenarios_k <- function(scenarios, site_strata) {
     path <- \(part) paths[str_detect(paths, str_c("strata_", part, "\\.parquet$"))]
     diagnostics <- arrow::read_parquet(path("diagnostics"))
     scenarios$k[i] <- diagnostics$k[diagnostics$chosen]
-    if (!is.na(scenarios$k_sandy[i])) {
+    if (scenarios$apart[i]) {
       hexagons <- arrow::read_parquet(path("hexagons"), col_select = c("stratum", "texture"))
       scenarios$k_sandy[i] <- n_distinct(hexagons$stratum[hexagons$texture == "sandy"])
       scenarios$k_loamy[i] <- scenarios$k[i] - scenarios$k_sandy[i]
@@ -377,13 +381,19 @@ compute_site_strata <- function(site_table, model_data, model_files, scenario, d
     summarise(sandy_share = sum(base * (sand >= threshold)) / sum(base),
               sand = weighted.mean(sand, base), .by = hex)
   hexagons <- hexagons |> left_join(sand, by = "hex")
-  apart <- !is.na(scenario$k_sandy)
+  apart <- scenario$apart
   # sandy: mean sand content of the hexagon above the threshold (no sand
   # values: loamy)
   sandy <- coalesce(hexagons$sand >= threshold, FALSE)
-  # k strata split between sandy and loamy in the proportion of the scenario
+  # k strata split between sandy and loamy in proportion to their arable
+  # land, or in the fixed proportion of the scenario
+  sandy_arable <- if (is.na(scenario$k_sandy)) {
+    sum(hexagons$base[sandy]) / sum(hexagons$base)
+  } else {
+    scenario$k_sandy / (scenario$k_sandy + scenario$k_loamy)
+  }
   split_k <- \(k) {
-    k_s <- max(1L, round(k * scenario$k_sandy / (scenario$k_sandy + scenario$k_loamy)))
+    k_s <- max(1L, round(k * sandy_arable))
     c(k_s, max(1L, k - k_s))
   }
   cluster_k <- if (apart) {
@@ -408,6 +418,8 @@ compute_site_strata <- function(site_table, model_data, model_files, scenario, d
   if (apart) {
     scenario$k_sandy <- split_k(scenario$k)[1]
     scenario$k_loamy <- split_k(scenario$k)[2]
+    message(str_glue("Strata {scenario$name}: {round(100 * sandy_arable)}% of the arable ",
+                     "land sandy, {scenario$k_sandy} sandy and {scenario$k_loamy} loamy strata"))
   }
   diagnostics$chosen <- diagnostics$k == scenario$k
   message(str_glue("Strata {scenario$name}: k = {scenario$k} (silhouette peaks: ",
@@ -521,10 +533,11 @@ plot_site_strata <- function(site_strata, scenario, palette, variables, definiti
   } else {
     ""
   }
-  texture_text <- if (!is.na(scenario$k_sandy)) {
+  texture_text <- if (isTRUE(scenario$apart)) {
     str_glue("Sandy and loamy apart: the hexagons first split into sandy (mean sand \u2265 ",
              "{definitions$site_strata_texture_sand}%, SoilGrids 0\u201330 cm) and loamy, then ",
-             "{scenario$k_sandy} and {scenario$k_loamy} strata within (purity: share of the ",
+             "{scenario$k_sandy} and {scenario$k_loamy} strata within, in proportion to their ",
+             "arable land (purity: share of the ",
              "stratum's sample points in its texture class). ")
   } else {
     ""

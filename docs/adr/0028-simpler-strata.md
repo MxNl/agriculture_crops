@@ -40,8 +40,8 @@ stakeholders, so additions have to earn their place.
   export gives each scenario's k.
 - **Five scenarios, one per question** (names without period and k):
   `top-crops` (reference), `plus-potatoes-vegetables`, `site-only`,
-  `sandy-loamy-apart` (the strata split 3 : 5 between sandy and loamy
-  hexagons) and `pesticides` (with the PAPA data). Compared with the
+  `sandy-loamy-apart` (the strata split between sandy and loamy
+  hexagons, first 3 : 5, since by their share of the arable land, ADR 24) and `pesticides` (with the PAPA data). Compared with the
   reference, and site only with sandy and loamy apart.
 - **Robustness in the sensitivity analysis** instead of scenarios: the
   periods 2017–2020 and 2021–2025 (`years` variants), equal predictor

@@ -99,7 +99,7 @@ compute_strata_sensitivity <- function(site_table, model_data, model_files, site
                          min_points = min_points,
                          equal_predictors = isTRUE(v$equal_predictors),
                          importance_from = v$importance %||% "shap")
-    stratum <- if (is.na(scenario$k_sandy)) {
+    stratum <- if (!isTRUE(scenario$apart)) {
       strata_cluster(f$x, k, f$hexagons$base, v$method %||% "ward", definitions$site_sample_seed)
     } else {
       # sandy and loamy apart, as in compute_site_strata()

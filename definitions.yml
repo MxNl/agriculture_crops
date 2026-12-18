@@ -230,8 +230,9 @@ site_strata_scenarios:
   # site properties only (crop weight 0)
   - {name: site-only, extra_crops: [], equal_weights: false, crop_weight: 0}
   # sandy and loamy apart: the hexagons first split into sandy and loamy
-  # (site_strata_texture_sand), the strata split 3 : 5 between them
-  - {name: sandy-loamy-apart, extra_crops: [], equal_weights: false, sandy_loamy_apart: {sandy: 3, loamy: 5}}
+  # (site_strata_texture_sand), the strata split between them in proportion
+  # to their arable land (arable; a fixed proportion: {sandy: 3, loamy: 5})
+  - {name: sandy-loamy-apart, extra_crops: [], equal_weights: false, sandy_loamy_apart: arable}
   # pesticide load (PAPA, papa_strata): per hexagon the load per pesticide
   # group from its crops' intensity, a quarter of the weight (crop mix a
   # quarter, site properties half)
