@@ -450,6 +450,80 @@ plot_site_selection <- function(site_selection, representativeness, site_strata,
             height = 2.5 + ceiling(n_steps / 3) * (0.9 + 0.32 * k_scenario),
             dpi = 300, bg = "white")
 
+  # 1b. the merges as a Sankey diagram: a column per step, from the strata of
+  # the scenario to the final strata, each box a stratum of that step by its
+  # share of the arable land, the flows coloured by the stratum of the
+  # scenario they come from. Pale boxes have less than core_min in their core
+  member_base <- steps |>
+    filter(step == 1) |>
+    transmute(member = as.integer(members), share = base / sum(base))
+  # boxes ordered by their first member, a merged stratum after the single
+  # one with that member (the first level on top)
+  group_levels <- steps |>
+    distinct(members) |>
+    mutate(first = member_first(members), n = str_count(members, "[+]")) |>
+    arrange(first, n) |>
+    pull(members)
+  column_titles <- c(
+    str_glue("The {k_scenario} strata\nof the scenario"),
+    if (nrow(merges) > 0) str_glue("Step {merges$step}:\n{merges$stratum} joins {merges$into}")
+  )
+  column_titles[n_steps] <- str_c(column_titles[n_steps], "\n= final strata")
+  boxes <- steps |>
+    mutate(group = factor(members, levels = group_levels),
+           colour = colours[member_largest(members)],
+           fill = if_else(core_share >= core_min, colour, mix_colours(colour, "#FFFFFF", 0.65)),
+           letter = if_else(step == n_steps,
+                            strata$selection_stratum[match(members, strata$members)],
+                            NA_character_),
+           label = str_c(if_else(is.na(letter), "", str_c(letter, ": ")), members, " \u00B7 ",
+                         percent(core_share)),
+           share = base / sum(base), .by = step) |>
+    arrange(step, group) |>
+    mutate(y = 1 - (cumsum(share) - share / 2), .by = step)
+  sankey <- boxes |>
+    select(step, group, members, fill) |>
+    mutate(member = str_split(members, " [+] ")) |>
+    unnest(member) |>
+    mutate(member = as.integer(member)) |>
+    left_join(member_base, by = "member") |>
+    mutate(flow = colours[member])
+  plot_sankey <- sankey |>
+    ggplot(aes(x = step, y = share, stratum = group, alluvium = member)) +
+    # colour "transparent", not NA: with NA the flows are not drawn at all
+    # (ggalluvial 0.12 with ggplot2 4)
+    ggalluvial::geom_flow(aes(fill = flow), width = 0.28, alpha = 0.5, colour = "transparent",
+                          curve_type = "sigmoid") +
+    ggalluvial::geom_stratum(aes(fill = fill), width = 0.28, colour = "white",
+                             linewidth = 0.6) +
+    # in the box, or beside it where the box is too low for the text
+    geom_text(aes(x = step, y = y, label = label), data = boxes |> filter(share >= 0.03),
+              inherit.aes = FALSE, size = 2.9, colour = "grey10") +
+    geom_label(aes(x = step + 0.16, y = y, label = label), data = boxes |> filter(share < 0.03),
+               inherit.aes = FALSE, size = 2.6, colour = "grey10", hjust = 0, fill = "white",
+               linewidth = 0, label.padding = unit(0.1, "lines")) +
+    scale_fill_identity() +
+    scale_x_continuous(breaks = seq_len(n_steps), labels = column_titles, position = "top",
+                       expand = expansion(add = c(0.25, 0.45))) +
+    scale_y_continuous(expand = expansion(0)) +
+    labs(x = NULL, y = NULL,
+         title = str_glue("Where do the strata of the scenario go in the merges? ({scenario_name})"),
+         subtitle = str_glue(
+           "The merges of the selection-merges plot as flows: a column per step, from the ",
+           "{k_scenario} strata of the scenario to the {nrow(strata)} final strata (letters). Each box ",
+           "is a stratum of that step, its height its share of the arable land, labelled with the ",
+           "strata of the scenario it is made of and the share of its arable land in the consensus ",
+           "core; pale: less than {percent(core_min)}, so one of these joins its neighbour in the ",
+           "tree in the next step (the one with the smallest share). The flows keep the colour of ",
+           "the stratum of the scenario they come from."
+         ),
+         caption = selection_caption) +
+    theme_charts() +
+    theme(panel.grid = element_blank(), axis.text.y = element_blank(),
+          axis.text.x.top = element_text(face = "bold", lineheight = 1.05))
+  save_plot(str_glue("plots/10_site_selection/selection-merges-sankey_{scenario_name}.png"),
+            plot_sankey, width = 2.6 * n_steps + 3, height = 8, dpi = 300, bg = "white")
+
   # 2. the final strata: map of the consensus core with the candidates, and
   # the share of each stratum in its core
   final_colours <- set_names(strata$colour, strata$selection_stratum)

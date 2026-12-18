@@ -105,7 +105,9 @@ must follow whichever scenario is chosen.
   (merge steps, with a row per stratum of the scenario in every step and an
   arrow from the stratum merged to the one it joins; final strata with
   their core and candidates; profiles; representativeness; the
-  candidates as typical sites). The result
+  candidates as typical sites; the merges also as a Sankey diagram, a
+  column per step with the strata as boxes by their arable share and the
+  flows in the colour of the stratum of the scenario they come from). The result
   checks test the final strata (core share, stability) and warn when more
   than half of the strata are merged away
   (`checks$selection_merged_share`).
@@ -148,33 +150,31 @@ method variants):
   plot showing what each value gives. What does not change: the sandy
   strata 1 and 3 stay apart from the loamy ones up to 0.60, and the
   loamy strata 4, 5, 7 and 9 are the first to merge.
-On the full run (sandy-loamy-apart, 9 strata, split 3 sandy + 6 loamy
-before the split by the share of the arable land of ADR 24):
+On the full run (sandy-loamy-apart with the split by the share of the
+arable land of ADR 24: k = 10, 4 sandy + 6 loamy strata):
 
-- The sensitivity to `core_min`: 8 final strata at 0.30, 7 at 0.35, 6 at
-  0.40, 5 for 0.45–0.60 and 4 for 0.65–0.70. Unlike on the sample, the
-  chosen 0.5 lies in the middle of a range with the same final strata
-  (1 + 2, 3, 4, 5 + 8, 6 + 7 + 9, with core shares 0.78, 0.94, 0.72, 0.64
-  and 0.81), so the result does not hinge on the exact threshold. Below
-  0.45 the weak cores split off again (1 at 0.34, 8 at 0.38, 6 + 9 at
-  0.45); from 0.65 on 4 joins 5 + 8 (0.85 together), so 5 + 8, the
-  stratum with the weakest core, is the first to go with a stricter
-  threshold.
-- The merges cost a part of the separation: the 9 strata capture 0.41 of
-  the site and 0.42 of the crop differences, the 5 final strata 0.32 and
-  0.30, against 0.26 and 0.16 for 5 compact regions; unlike on the sample
-  the final strata stay above the geographic baseline for the site
-  properties too.
-- The typical sites are closer to the German mean than the mean of the
-  random draws for 23 of 27 properties and crops. Farther: eastness and
-  northness (slope aspect: all typical sites about one standard deviation
-  west- and south-facing, an artefact of the tiny spread of the aspect
-  averaged over a hexagon, hence left out of this comparison since),
-  potatoes (within the draws) and the CEC (about 0.7 standard
-  deviations lower than Germany, at the edge of the draws). A lower CEC
-  means less sorption, so the sites lean to the vulnerable side for
-  leaching; the selection-candidates plot shows which site causes it and
-  which candidate would avoid it.
+- Six final strata: 1 + 4 (sandy, core 0.53), 2 (sandy, 0.66), 3 (sandy,
+  0.89), 5 (0.72), 6 + 9 (0.64) and 7 + 8 + 10 (0.81); three sandy and
+  three loamy, the sandy ones 40 % of the arable land.
+- The sensitivity to `core_min`: 8 final strata for 0.30–0.35, 7 at 0.40,
+  6 for 0.45–0.50, 5 for 0.55–0.60 and 4 for 0.65–0.70. The chosen 0.5 lies
+  at the upper edge of its range: the sandy stratum 1 + 4 (0.53) joins 2
+  at 0.55 (1 + 2 + 4, 0.85 together), and the result check warns. The
+  loamy strata are the same from 0.40 to 0.60; from 0.65 on 5 joins
+  6 + 9. So what hinges on the threshold is whether the sandy land of the
+  northeast (1, 2, 4) gets one site or two.
+- In the scorecard the scenario now has the largest gain over the
+  geographic baseline (+0.32: site 0.42, crop mix 0.46, stability 0.65),
+  at the price of the lowest connectedness (0.76).
+- The typical sites are closer to the German mean than the random draws
+  for 22 of 25 properties and crops (without the slope aspect). The CEC
+  is lower than in Germany again (about −0.6 standard deviations), mainly
+  from the typical site of B (5, weight 0.20, −1.6); the rank-3 candidate
+  of B (+0.7) would avoid it without being worse on the other properties
+  and crops (22 of 25 as well).
+- The first full run, with the fixed split (9 strata, 3 sandy + 6 loamy),
+  gave five final strata stable for `core_min` 0.45–0.60, with two sandy
+  final strata for about 40 % sandy land.
 - Strata are only merged, never split or reclustered, so the final strata
   remain unions of the scenario's strata, and their profiles and crop mixes
   can be read from those of their members.

@@ -43,7 +43,7 @@ the name), so the figures of one kind sort together:
 `10_site_selection`: `selection-merges_<scenario>.png`,
 `selection-strata_<scenario>.png`, `selection-profiles_<scenario>.png`,
 `selection-representativeness_<scenario>.png`, `selection-core-min_<scenario>.png`,
-`selection-candidates_<scenario>.png`.
+`selection-candidates_<scenario>.png`, `selection-merges-sankey_<scenario>.png`.
 
 The labels of the figures use the same terms throughout:
 

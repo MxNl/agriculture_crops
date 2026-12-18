@@ -73,7 +73,7 @@ flowchart TB
     sens("Sensitivity: the merges also for core_min 0.30–0.70"):::step
     cand("Candidates: the 5 hexagons of each final stratum's core closest to its centre"):::step
     rep("Representativeness: area, site profile and crop mix of the final strata; variance captured; typical sites against Germany and random sites; each candidate as the typical site"):::step
-    o4(["Merge steps, final strata with the candidates, final strata per core_min, profiles and representativeness (plots/10_site_selection)"]):::out
+    o4(["Merge steps (also as Sankey), final strata with the candidates, final strata per core_min, profiles and representativeness (plots/10_site_selection)"]):::out
     d11[("D11 · Final strata and candidate sites")]:::data
     chosen --> merge --> cand --> rep --> o4
     merge --> sens --> o4
